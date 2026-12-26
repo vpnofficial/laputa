@@ -1,0 +1,123 @@
+.pc-calendar, .pc-dialog {
+  --pc-ink: var(--text, #182338);
+  --pc-dim: var(--muted, #768195);
+  --pc-line: var(--border, #e6e9f0);
+  --pc-tint: var(--soft, #f3f5f9);
+  --pc-brand: var(--primary, #192640);
+  --pc-on-brand: var(--on-primary, #fff);
+  color: var(--pc-ink);
+  box-sizing: border-box;
+  font: inherit;
+}
+.pc-calendar { container-type: inline-size; width: 100%; min-width: 0; }
+.pc-calendar button, .pc-dialog .pc-close {
+  box-sizing: border-box;
+  margin: 0;
+  border: 1px solid transparent;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 11px;
+  transition: color .15s, background-color .15s, border-color .15s;
+}
+.pc-calendar button:focus-visible, .pc-dialog .pc-close:focus-visible {
+  outline: 2px solid #699bea;
+  outline-offset: 2px;
+}
+.pc-head, .pc-dialog-head, .pc-dialog-head strong {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.pc-head { margin-block-end: 18px; }
+.pc-head .pc-arrow, .pc-dialog .pc-close { width: 35px; height: 35px; color: var(--pc-dim); }
+.pc-head .pc-arrow { border-color: var(--pc-line); }
+.pc-head .pc-today {
+  margin-inline-start: auto;
+  height: 35px;
+  padding: 0 15px;
+  background: var(--pc-tint);
+  font-size: 13px;
+  font-weight: 600;
+}
+.pc-head .pc-today:hover { border-color: color-mix(in srgb, var(--pc-dim) 38%, transparent); }
+.pc-month { text-align: center; min-width: 108px; font-size: 17px; font-weight: 750; }
+.pc-labels, .pc-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: clamp(3px, 1.1cqi, 10px);
+  text-align: center;
+  justify-items: center;
+}
+.pc-labels {
+  padding: 8px 0 12px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--pc-line);
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--pc-dim);
+}
+.pc-short { display: none; }
+.pc-labels > :last-child, .pc-days .pc-day:nth-child(7n) { color: #db626c; }
+.pc-days .pc-day {
+  position: relative;
+  width: 100%;
+  height: clamp(39px, 10.5cqi, 72px);
+  border-radius: clamp(10px, 2.7cqi, 16px);
+  font-size: clamp(14px, 3.6cqi, 18px);
+  font-weight: 550;
+  line-height: 1;
+}
+.pc-days .pc-day.pc-outside { color: color-mix(in srgb, var(--pc-dim) 55%, transparent); }
+.pc-days .pc-day[aria-current=date] { border-color: var(--pc-brand); font-weight: 750; }
+.pc-calendar .pc-arrow:hover, .pc-dialog .pc-close:hover, .pc-days .pc-day:hover {
+  background: var(--pc-tint);
+  color: var(--pc-ink);
+}
+.pc-days .pc-day[aria-pressed=true] { color: var(--pc-on-brand); background: var(--pc-brand); font-weight: 750; }
+.pc-dots {
+  position: absolute;
+  bottom: 11%;
+  inset-inline: 0;
+  display: flex;
+  gap: 3px;
+  justify-content: center;
+  pointer-events: none;
+}
+.pc-dots i { width: clamp(4px, .9cqi, 6px); aspect-ratio: 1; border-radius: 50%; }
+.pc-day[aria-pressed=true] .pc-dots i { box-shadow: 0 0 0 .6px #ffffff80; }
+.pc-dialog {
+  width: min(405px, calc(100vw - 24px));
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  padding: clamp(15px, 5vw, 24px);
+  border-radius: 22px;
+  background: var(--surface, white);
+  border: 1px solid var(--pc-line);
+  box-shadow: 0 24px 80px #0e1d3c26;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.pc-dialog::backdrop { background: #0e1a3159; backdrop-filter: blur(4px); }
+.pc-dialog-head { margin-bottom: 16px; justify-content: space-between; font-size: 17px; }
+.pc-dialog .pc-head { margin-bottom: 8px; }
+.pc-dialog .pc-labels { margin-bottom: 8px; padding-bottom: 9px; }
+.pc-dialog .pc-day { height: clamp(35px, 11.5cqi, 41px); }
+@container (max-width: 470px) {
+  .pc-short { display: inline; }
+  .pc-long { display: none; }
+  .pc-labels { font-size: 13px; }
+  .pc-month { font-size: 15px; min-width: 96px; }
+  .pc-head { gap: 5px; }
+}
+@container (max-width: 310px) {
+  .pc-head .pc-arrow { width: 30px; height: 32px; }
+  .pc-head .pc-today { height: 32px; padding: 0 10px; }
+  .pc-month { min-width: 88px; font-size: 14px; }
+  .pc-days .pc-day { font-size: 13px; height: 35px; }
+}

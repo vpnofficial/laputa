@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="245" viewBox="0 0 1240 245" preserveAspectRatio="xMinYMid slice">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#151b32"/><stop offset="1" stop-color="#28335a"/></linearGradient>
+ <radialGradient id="dusk"><stop stop-color="#b191b6"/><stop offset=".36" stop-color="#766aa5"/><stop offset=".7" stop-color="#494b84"/><stop offset="1" stop-color="#35396b" stop-opacity="0"/></radialGradient>
+ <radialGradient id="shine"><stop stop-color="#ffe6bc" stop-opacity=".44"/><stop offset=".34" stop-color="#ffe4ba" stop-opacity=".09"/><stop offset="1" stop-color="#ffe4ba" stop-opacity="0"/></radialGradient>
+ <linearGradient id="s" x2="100%" y2="0%"><stop stop-color="#e0e1ff" stop-opacity=".85"/><stop offset="1" stop-color="#cec3ff" stop-opacity="0"/></linearGradient>
+ <linearGradient id="mist" x2="0" y2="1"><stop stop-color="#413f73"/><stop offset="1" stop-color="#666198"/></linearGradient>
+ <linearGradient id="shade"><stop stop-color="#171b2e" stop-opacity="0"/><stop offset="1" stop-color="#171e34"/></linearGradient>
+ <path id="twinkle" d="M-5 0Q-.5-.4 0-6Q.3-.4 5 0Q.2.35 0 6Q-.3.35-5 0" fill="#fff4e3"/>
+ <pattern id="stars" width="339" height="119" patternUnits="userSpaceOnUse"><g fill="#eeeaff" opacity=".6"><circle cx="21" cy="89" r=".8"/><circle cx="127" cy="12" r="1"/><circle cx="136" cy="103" r=".75"/><circle cx="77" cy="9" r=".55"/><circle cx="91" cy="86" r=".65"/><circle cx="196" cy="88" r=".7"/><circle cx="254" cy="42" r=".85"/><circle cx="43" cy="67" r=".7"/><circle cx="186" cy="52" r=".95"/><circle cx="299" cy="83" r="1.1"/><circle cx="25" cy="17" r=".6"/><circle cx="64" cy="105" r=".6"/><circle cx="210" cy="55" r=".6"/><circle cx="270" cy="115" r=".5"/><circle cx="107" cy="47" r=".7"/><circle cx="315" cy="29" r=".65"/><circle cx="145" cy="65" r=".6"/><circle cx="162" cy="35" r=".4"/><circle cx="322" cy="59" r=".4"/><circle cx="230" cy="72" r=".75"/><circle cx="196" cy="5" r=".55"/></g></pattern>
+ <pattern id="dots" width="17" height="17" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r=".85" fill="#adbce1" opacity=".13"/></pattern>
+ <path id="pine" d="M0-90l-2 12-2-1 1 3-5 7 5-1-3 7-2-2-1 4-4 5 5-1 2-2-2 6-7 8 6-1 3-2-2 5-4 5-1-2-5 9 6-1 6-4-6 8-1-1-9 11 8-1 6-4-4 6-7 8-5 1 9 2 13-6L-2 0h4l1-14 11 6 9-1-5-3-6-7-4-6 8 5 6-1-8-7-2-5-2 2-4-7 7 5 6 1-6-8-1 2-6-12 5 3 5 1-4-4-6-10 4 2 4 1-6-9-1 1-4-7 5 2-5-9-1 1Z"/>
+ <g id="woods"><use href="#pine" transform="translate(0 0) scale(.31 .42)"/><use href="#pine" transform="translate(9 4) scale(.19 .25)"/><use href="#pine" transform="translate(16 3) scale(.23 .36)"/><use href="#pine" transform="translate(24 3) scale(.22 .31)"/><use href="#pine" transform="translate(29 4) scale(.29 .46)"/><use href="#pine" transform="translate(40 0) scale(.19 .32)"/><use href="#pine" transform="translate(47 5) scale(.23 .4)"/><use href="#pine" transform="translate(56 4) scale(.22 .29)"/></g>
+</defs>
+<rect width="1240" height="245" fill="url(#sky)"/>
+<ellipse cx="296" cy="188" rx="556" ry="217" fill="url(#dusk)"/>
+<rect width="1240" height="204" fill="url(#stars)"/>
+<g opacity=".78"><use href="#twinkle" x="159" y="53"/><use href="#twinkle" transform="translate(359 32) scale(.64)"/><use href="#twinkle" transform="translate(482 79) scale(.75)"/><use href="#twinkle" transform="translate(216 89) scale(.5)"/><use href="#twinkle" transform="translate(667 29) scale(.75)"/><use href="#twinkle" transform="translate(575 106) scale(.5)"/></g>
+<path fill="url(#s)" d="M385 78L471 28L386 80Z M510 50L556 21L510 51Z"/>
+<circle cx="275" cy="65" r="81" fill="url(#shine)"/>
+<path d="M281 37a28 28 0 1 0 21 42A26 26 0 0 1 281 37" fill="#ffefca" transform="rotate(-12 275 65)"/>
+<g opacity=".26" fill="#b3a4cb"><path d="M113 113l32-2 13-4 14 2 24 5 14 1-50-1-25 1zM328 105l39-4 12-3 8 3 17 2 44 2-39 1-24-1-30 2zM60 92l24-4 23 3 11 3 28 2-61-2z"/></g>
+<path fill="url(#mist)" d="M0 101l38 20 23-6 33 8 47-21 13 6 16-6 25 14 17 1 34 17 19-6 19 2 42-21 8 1 15-7 21 9 16 2 25 15 35-5 35 2 35-16 18 5 17-6 25 13 63-19 24 10 40 4 85 40 42-18 175 51v55H0z"/>
+<path fill="#8d82b3" opacity=".53" d="M71 123l70-21-15 11-5 5-18-2zM155 115l15-13 25 14-18-4-4 3-4-6zM288 129l38-20-10 10-8 2-6 6zM324 122l25-19-6 9 10-2 2 4 9 1 11 8-25-5-11-5z"/>
+<path fill="#393c6b" d="M0 96l39 5 49 34 25-7 31 1 24-3 27 8 37 16 29 3 12-4 31-6 31-9 27 4 27-11 40-15 4-4 19-2 16-11 13 4 24 12 27 1 27 14 65 15 97-20 98 42 83 10 92 72H0z"/>
+<path fill="#2a3158" d="M0 91c39 18 64 22 96 39l41 9 13 5 39 9 55 9 58 2 68-13 46-1 102-25 45-12 54 16 56-16 112 52 236 45v35H0z"/>
+<g fill="#202846"><use href="#woods" transform="translate(0 133) scale(1.3)"/><use href="#woods" transform="translate(68 145) scale(.96)"/><use href="#woods" transform="translate(117 152) scale(.66)"/><use href="#woods" transform="translate(153 163) scale(.61)"/><use href="#woods" transform="translate(190 168) scale(.51)"/><use href="#woods" transform="translate(219 169) scale(.39)"/><use href="#woods" transform="translate(242 172) scale(.35)"/>
+<path d="M0 116Q135 135 217 162L350 176L452 160Q511 146 595 143L699 128 910 210V245H0Z"/>
+<use href="#woods" transform="translate(451 165) scale(.38)"/><use href="#woods" transform="translate(474 159) scale(.52)"/><use href="#woods" transform="translate(497 157) scale(.64)"/><use href="#woods" transform="translate(531 157) scale(.87)"/><use href="#woods" transform="translate(577 162) scale(1.3)"/><use href="#woods" transform="translate(652 165) scale(1.68)"/></g>
+<g fill="#151e36"><use href="#pine" transform="translate(2 169) scale(1 1.18)"/><use href="#pine" transform="translate(26 172) scale(.9 1.05)"/><use href="#pine" transform="translate(47 162) scale(.65 .76)"/><use href="#pine" transform="translate(62 171) scale(.7 .94)"/><use href="#woods" transform="translate(69 166) scale(1.17)"/><use href="#pine" transform="translate(123 168) scale(.69 .78)"/><use href="#woods" transform="translate(132 172) scale(.73)"/><path d="M0 136Q171 170 284 177L410 183Q673 148 822 119L1240 198V245H0Z"/></g>
+<rect x="430" width="460" height="245" fill="url(#shade)"/><rect x="890" width="350" height="245" fill="#171e34"/><rect x="775" width="465" height="245" fill="url(#dots)"/>
+</svg>

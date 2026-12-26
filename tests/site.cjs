@@ -110,7 +110,7 @@ async function exercise(page){
   await go('finance');
   const transaction=async (kind,title,amount)=>{
     await click('[data-fn=expense]');
-    await click('.fn-selector .fn-'+kind+' span');
+    await el('.fn-selector input[name=kind][value="'+kind+'"]').check();
     await field('amount',amount);
     await create(title);
     await page.locator('.fn-row').filter({hasText:title}).waitFor();

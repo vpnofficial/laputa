@@ -15,7 +15,8 @@
     "test:site": "node build.js && node tests/site.cjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "2.121.0"
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.121.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.4",

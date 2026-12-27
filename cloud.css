@@ -1,0 +1,26 @@
+/* Account and device sync */
+.modal.cl-dialog{width:min(450px,calc(100% - 24px));max-height:91dvh;overflow:auto;overscroll-behavior:contain}
+.cl-dialog .modal-head{margin-bottom:14px}
+.cl-dialog .cl-view{min-width:0}
+.cl-intro,.cl-row{display:flex;align-items:center;gap:10px}
+.cl-intro{background:var(--soft);border-radius:15px;font-size:14px;color:var(--secondary);line-height:1.9;margin-bottom:18px;padding:12px 15px}
+.cl-intro svg{color:var(--primary);flex:none}
+.cl-note,.cl-alert,.cl-message,.cl-dialog .form-copy{font-size:13px;line-height:1.95;color:var(--secondary);overflow-wrap:anywhere}
+.cl-note{margin:5px 0 10px}.cl-row{justify-content:space-between}.cl-row .btn{flex:none}
+.cl-alert{color:var(--primary);font-weight:600;margin-block:6px 12px}
+.cl-email{margin:0;max-width:70%;font-weight:600}
+.cl-snapshot{padding:12px 15px;border:1px solid var(--line);margin-block:14px}
+.cl-snapshot>.cl-row{padding-bottom:8px;border-bottom:1px solid var(--line)}
+.cl-dialog .cl-permission{display:grid;grid-template-columns:20px 1fr;align-items:center;gap:9px;font-size:13px;line-height:1.9;margin-top:10px}
+.cl-dialog .cl-permission input{appearance:auto;inline-size:17px;block-size:17px;min-height:0;align-self:center;margin:0;padding:0;cursor:pointer;accent-color:var(--primary)}
+.cl-dialog .cl-actions{gap:8px;flex-wrap:wrap}
+.cl-dialog .btn{font-size:13px;line-height:1.8;min-height:38px}
+.cl-dialog .cl-actions .btn{flex:1 1 auto}
+.cl-dialog .btn.plain{padding-inline:8px}
+.cl-dialog .cl-recover{margin-top:12px}
+.cl-dialog .cl-message:empty{display:none}
+.cl-dialog .cl-message:not(:empty){padding:10px 14px;border-radius:12px;background:var(--soft);margin-top:12px;color:var(--primary)}
+.cl-dialog .cl-view[inert]{opacity:.65}
+.cl-legacy:not(:empty){padding-top:12px;margin-top:10px;border-top:1px solid var(--line)}
+.cl-dialog .field input::placeholder{text-align:start}
+@media(max-width:420px){.cl-dialog .cl-row{flex-wrap:wrap;gap:4px}.cl-row .cl-email{max-width:100%}.cl-dialog .cl-actions .btn{min-height:42px}.cl-dialog .cl-snapshot{padding:10px}}

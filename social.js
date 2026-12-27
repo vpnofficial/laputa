@@ -1,5 +1,5 @@
 'use strict';
-// Friendships and shared rooms belong to the server. Personal data stays out of this module.
+// A configured site uses Supabase Auth and the social RPC. Local servers can run independently.
 (function social(){
   const e = escapeHtml, glyph = (name,size=18) => icon(name,size);
   const button = (action,label,symbol='',value='',style='subtle') => `<button type="button" class="btn ${style}" data-sc="${action}" data-val="${e(value)}">${symbol?glyph(symbol,17):''}${label}</button>`;
@@ -17,39 +17,45 @@
   const kindName = kind => kind==='focus'?'تمرکز گروهی':'پروژهٔ مشترک';
   const stages = {todo:'برای انجام',doing:'در حال انجام',done:'انجام شد'};
   let root, state, signature, tab='feed', auth='login', invitation, roomId='', query='', found, draft='', editing='';
-  let skew=0, busy=false, loading=false, requestId=0, unavailable=false, pendingPaint=false, poll, ticker;
+  let skew=0, busy=false, loading=false, requestId=0, unavailable='', pendingPaint=false, poll, ticker, pendingDialog;
   const active = () => root?.isConnected;
   const currentRoom = () => state?.rooms?.find(r=>r.id===roomId);
   const member = (users,id) => users.some(u=>u.id===id);
   const owner = room => room.owner.id===state.user.id;
   const status = (message='') => { if(active()) root.querySelector('.sc-status').textContent=message; };
 
+  async function localRequest(action,body,signal) {
+    const response=await fetch('/api/social/'+action,{
+      cache:'no-store',signal,credentials:'same-origin',
+      ...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})
+    });
+    const data=await response.json();
+    if(!response.ok)throw Object.assign(new Error(data.error||'درخواست انجام نشد.'),{status:response.status});
+    return data;
+  }
   async function api(action,body) {
     const start=Date.now(), aborter=new AbortController();
     const timeout=setTimeout(()=>aborter.abort(),13000);
     try {
-      const response=await fetch('/api/social/'+action,{
-        cache:'no-store',signal:aborter.signal,credentials:'same-origin',
-        ...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})
-      });
-      const data=await response.json();
-      if(!response.ok)throw Object.assign(new Error(data.error||'درخواست انجام نشد.'),{status:response.status});
+      const cloud=await Cloud.social(action,body||{},aborter.signal);
+      const data=cloud===null?await localRequest(action,body,aborter.signal):{...cloud,cloud:true};
       if(typeof data.serverTime==='number')skew=data.serverTime-(start+Date.now())/2;
       return data;
     } catch(error) {
-      if(error.status)throw error;
+      if(error.status||/[آ-ی]/.test(error.message))throw error;
       throw new Error('ارتباط با سرور دوستان برقرار نشد. دوباره تلاش کن.');
     } finally {clearTimeout(timeout);}
+  }
+  function clearUser() {
+    if(state?.user||invitation?.room)invitation=null;
+    if(pendingDialog?.open)pendingDialog.close();
+    if(active())root.querySelector('.sc-body').replaceChildren();
+    draft=''; found=undefined; query=''; roomId=''; editing=''; tab=invitation?'rooms':'feed';
   }
   function update(data,background=false) {
     const {serverTime,roomId:opened,...next}=data;
     const changedUser=state?.user?.id!==next.user?.id;
-    if(changedUser){
-      if(state?.user)invitation=null;
-      // Never restore an unfinished post or private form across accounts.
-      if(active())root.querySelector('.sc-body').replaceChildren();
-      draft=''; found=undefined; query=''; roomId=''; editing=''; tab=invitation?'rooms':'feed';
-    }
+    if(changedUser)clearUser();
     if(opened){roomId=opened;tab='rooms';}
     const nextSignature=JSON.stringify(next);
     if(background && !changedUser && nextSignature===signature && !pendingPaint)return;
@@ -68,43 +74,62 @@
     try {
       const result=await api('state');
       if(token!==requestId)return;
-      if(unavailable){unavailable=false;status();}
+      if(unavailable){unavailable='';status();}
       update(result,true);
-    }catch(err){if(token===requestId){unavailable=true;if(!state)paint();else status(err.message);}}
+    }catch(err){
+      if(token!==requestId)return;
+      unavailable=err.message;
+      if(err.status===401&&state?.user)update({user:null,cloud:state.cloud});
+      if(!state)paint();else status(err.message);
+    }
     finally{if(token===requestId)loading=false;}
   }
   async function mutation(action,body={},after) {
     if(busy)return;
-    ++requestId;loading=false;busy=true;status();
+    const token=++requestId;loading=false;busy=true;status();
     if(active())root.setAttribute('aria-busy','true');
     try {
       const data=await api(action,body);
-      unavailable=false;
+      if(token!==requestId)return;
+      unavailable='';
       if(action==='search'){found=data.found;paint();return;}
       after?.();update(data);
     }catch(err){
-      if(err.status===401&&state?.user)update({user:null});
+      if(token!==requestId)return;
+      if(err.status===401&&state?.user)update({user:null,cloud:state.cloud});
       else if(action==='change-task'&&!editing)paint();
       status(err.message);
-    }finally{busy=false;if(active())root.removeAttribute('aria-busy');}
+    }finally{if(token===requestId){busy=false;if(active())root.removeAttribute('aria-busy');}}
   }
   function welcome() {
     const offline=location.protocol==='file:', signup=auth==='register';
     const intro=`<div class="sc-orbit" aria-hidden="true">${glyph('message-square-quote',32)}<i>${glyph('heart',21)}</i><i>${glyph('timer',21)}</i><i>${glyph('list-checks',21)}</i></div>
       <h2>با هم پیش بریم</h2><p>از روزت بنویس، کارها رو بین دوستات تقسیم کن و با یک تایمر مشترک روی هدفت تمرکز کن.</p>`;
     let content;
-    if(offline||!state&&unavailable){
-      content=heading('اتصال به سرور دوستان','cloud')+`<p>${offline?'این فایل آفلاینه. برای استفاده از بخش دوستان، نسخهٔ سایت رو باز کن.':'سرور بخش دوستان در دسترس نیست.'}</p>
+    if(offline){
+      content=heading('اتصال به سرور دوستان','cloud')+`<p>این فایل آفلاینه. برای استفاده از بخش دوستان، نسخهٔ سایت رو باز کن.</p>
         <p>برای اجرای محلی از پوشهٔ پروژه <code dir="ltr">node server.js</code> رو اجرا کن، بعد نشانی سایت رو باز کن.</p>
-        <div class="sc-actions"><a class="btn subtle" href="http://127.0.0.1:4124/#social">${glyph('external-link')}نسخهٔ محلی</a>${offline?'':button('reload','تلاش دوباره','refresh-cw','','plain')}</div>`;
+        <div class="sc-actions"><a class="btn subtle" href="http://127.0.0.1:4124/#social">${glyph('external-link')}نسخهٔ محلی</a></div>`;
+    }else if(!state&&unavailable){
+      content=heading('اتصال به بخش دوستان','cloud')+`<p role="alert">${e(unavailable)}</p>`+button('reload','تلاش دوباره','refresh-cw');
     }else if(!state)content='<p role="status">در حال اتصال به سرور دوستان…</p>';
+    else if(state.unconfigured){
+      content=heading('راه‌اندازی بخش دوستان','cloud')+`<p>مدیر سایت باید نشانی پروژه و کلید عمومی <bdi>Supabase</bdi> را در <code dir="ltr">.env.local</code> وارد کند و با <code dir="ltr">npm run build</code> سایت را دوباره بسازد و منتشر کند.</p>`;
+    }else if(state.cloud){
+      const setup=state.needsProfile;
+      const hint=invitation?'برای دعوت دوستات به '+kindName(invitation.kind)+' '+(setup?'نمایه‌ات رو بساز.':'وارد شو.') : '';
+      content=heading(setup?'دوستات چطور پیدات کنن؟':'حساب بیست و چهار','user-round')+
+        `<p>${setup?'یک نام نمایشی و شناسهٔ یکتا برای خودت انتخاب کن. ایمیلت برای دیگران نمایش داده نمی‌شه.':'با حساب ابری‌ات وارد شو تا دوستات رو پیدا کنی و به اتاق‌های مشترک دسترسی داشته باشی.'}</p>
+         ${hint?'<p class="sc-hint">'+hint+'</p>':''}`+
+        button('cloud',setup?'ساخت نمایهٔ دوستان':'ورود یا ثبت‌نام',setup?'user-round':'cloud','','');
+    }
     else content=`<div class="segment">${[['login','ورود'],['register','ثبت‌نام']].map(([k,label])=>`<button type="button" data-sc="auth" data-val="${k}" class="${k===auth?'active':''}" aria-pressed="${k===auth}">${label}</button>`).join('')}</div>
       ${invitation?'<p class="sc-hint">برای دعوت دوستات به '+kindName(invitation.kind)+' وارد شو.</p>':''}
       ${form(auth,`${signup?field('نام نمایشی','name','required maxlength="40" autocomplete="nickname" placeholder="نام تو"'):''}
         ${field('شناسهٔ کاربری','username','required autocomplete="username" minlength="3" maxlength="24" dir="ltr" autocapitalize="none" pattern="[A-Za-z0-9_]{3,24}" placeholder="your_id"')}
         ${signup?'<small>۳ تا ۲۴ حرف انگلیسی، عدد یا زیرخط</small>':''}
         ${field('رمز عبور','password',`required type="password" dir="ltr" minlength="8" maxlength="120" placeholder="حداقل ۸ کاراکتر" autocomplete="${signup?'new':'current'}-password"`)}
-        ${send(signup?'ساخت حساب دوستان':'ورود به حساب دوستان','arrow-left')}`)}${button('cloud','ورود با حساب Supabase','cloud')}<small>اطلاعات دوستان و اتاق‌ها روی همین سرور نگهداری می‌شه.</small>`;
+        ${send(signup?'ساخت حساب دوستان':'ورود به حساب دوستان','arrow-left')}`)}<small>اطلاعات دوستان و اتاق‌ها روی همین سرور نگهداری می‌شه.</small>`;
     return `<div class="sc-auth card"><div class="sc-intro">${intro}</div><section>${content}</section></div>`;
   }
   function people() {
@@ -182,7 +207,7 @@
   function home() {
     const {friends,user,incoming,invites}=state;
     const navigation=`<nav class="sc-tabs card" aria-label="بخش‌های دوستان">${[['feed','نوشته‌ها','message-square-quote',0],['friends','دوستان','user-round',incoming.length],['rooms','اتاق‌ها','network',invites.length+(invitation?1:0)]].map(([id,label,ic,count])=>`<button type="button" data-sc="tab" data-val="${id}" aria-pressed="${id===tab}">${glyph(ic)}${label}${badge(count)}</button>`).join('')}</nav>`;
-    const aside=panel(row(person(user),small('logout','خروج از حساب دوستان','log-out'))+`<div class="sc-stats">${button('tab',fa(friends.length)+' دوست','user-round','friends','plain')}${button('tab',fa(state.rooms.length)+' اتاق','network','rooms','plain')}</div>`,'sc-profile')+
+    const aside=panel(row(person(user),small('logout',state.cloud?'خروج از حساب ابری':'خروج از حساب دوستان','log-out'))+`<div class="sc-stats">${button('tab',fa(friends.length)+' دوست','user-round','friends','plain')}${button('tab',fa(state.rooms.length)+' اتاق','network','rooms','plain')}</div>`,'sc-profile')+
       panel(heading('شروع با هم','sparkles')+button('create','پروژهٔ مشترک','folder-plus','project')+button('create','تمرکز گروهی','timer','focus')+button('tab','پیدا کردن دوست','search','friends','plain'),'sc-shortcuts');
     return `<div class="sc-layout"><aside class="sc-stack">${aside}</aside><div class="sc-stack">${navigation}${tab==='friends'?people():tab==='rooms'?rooms():feed()}</div></div>`;
   }
@@ -207,7 +232,8 @@
     tab='rooms';roomId='';editing='';
     if(active()){
       root.querySelector('[data-sc-form="invite"]')?.remove();
-      if(state?.user)paint();else if(state&&!root.querySelector('.sc-hint'))root.querySelector('.sc-form')?.insertAdjacentHTML('beforebegin',`<p class="sc-hint">برای دعوت دوستات به ${kindName(kind)} وارد شو.</p>`);
+      if(state?.user||state?.cloud)paint();
+      else if(state&&!root.querySelector('.sc-hint'))root.querySelector('.sc-form')?.insertAdjacentHTML('beforebegin',`<p class="sc-hint">برای دعوت دوستات به ${kindName(kind)} وارد شو.</p>`);
     }
   }
   function submit(event) {
@@ -245,7 +271,8 @@
     const messages={remove:'با حذف این دوست، دسترسی متقابل به اتاق‌هایی که میزبانی می‌کنید هم قطع می‌شه.', 'delete-post':'این نوشته برای همیشه حذف می‌شه.',kick:'این کاربر از لیست اعضا یا دعوت‌ها حذف می‌شه.', 'delete-task':'این کار از پروژهٔ مشترک حذف می‌شه.',leave:currentRoom()&&owner(currentRoom())?'با بستن اتاق، محتوای اون برای تمام اعضا حذف می‌شه.':'از این اتاق خارج می‌شی.'};
     const payload=['join','dismiss','leave'].includes(action)?{room:id}:['delete-task','kick'].includes(action)?{room:roomId,id}:{id};
     const apply=()=>mutation(action,payload,()=>{if(action==='logout')auth='login';});
-    if(messages[action])modal(btn.title||btn.textContent,`<p class="form-copy">${messages[action]}</p>`,apply,'تأیید');else apply();
+    if(action==='logout'&&state.cloud)messages.logout='از حساب ابری در تمام بخش‌های برنامه روی این دستگاه خارج می‌شی. همگام‌سازی هم تا ورود دوباره متوقف می‌شه. ادامه می‌دی؟';
+    if(messages[action])pendingDialog=modal(btn.title||btn.textContent,`<p class="form-copy">${messages[action]}</p>`,apply,action==='logout'?'خروج':'تأیید');else apply();
   }
   function renderPage(host) {
     clearInterval(poll);clearInterval(ticker);
@@ -271,5 +298,15 @@
     poll=setInterval(()=>{if(!active())return;if(state?.user||unavailable)refresh();},2500);
   }
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+  document.addEventListener('planner:account',()=>{
+    // Ignore responses from the previous session, including mutations still in flight.
+    ++requestId;loading=busy=pendingPaint=false;unavailable='';
+    clearUser();state=signature=undefined;auth='login';skew=0;
+    if(active()){
+      root.removeAttribute('aria-busy');status();paint();
+      // Let Supabase finish its auth callback before requesting another session.
+      setTimeout(refresh,0);
+    }
+  });
   window.Social={renderPage,invite};
 })();

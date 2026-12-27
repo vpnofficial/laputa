@@ -73,7 +73,7 @@
   function store(update){
     const copy=JSON.parse(JSON.stringify(db));
     update(copy);
-    try { localStorage.setItem(key,JSON.stringify(copy)); }
+    try { localStorage.setItem(key,JSON.stringify(copy)); window.Cloud?.changed('finance'); }
     catch {return 'ذخیره نشد. مجوز یا فضای ذخیره‌سازی مرورگر رو بررسی کن.';}
     db=copy; redraw();
     window.dispatchEvent(new CustomEvent('financechange'));

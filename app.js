@@ -26,6 +26,20 @@ function navigate(path, reset=false){
 function followRoute(){if(current!==route()){closeNav();current=route();render();window.scrollTo(0,0);}}
 window.addEventListener('popstate',followRoute);
 window.addEventListener('hashchange',followRoute);
+function updateCloudStatus(value=window.Cloud?.status?.()){
+  const {state='local',text='ذخیره روی دستگاه'}=value||{};
+  for(const slot of $$('[data-cloud-status]')){
+    slot.textContent=text;
+    const control=slot.closest('button');
+    control.dataset.state=state;
+    control.title='حساب ابری · '+text;
+  }
+}
+document.addEventListener('planner:cloud-status',event=>updateCloudStatus(event.detail));
+function cloudButton(compact=false){
+  return `<button type="button" data-do="cloud" class="cloud-control ${compact?'icon-btn cloud-mobile':'cloud-account'}" aria-label="حساب ابری">
+    <i>${icon('cloud',20)}</i><span>حساب ابری<small data-cloud-status></small></span>${compact?'':icon('chevron-left',16)}</button>`;
+}
 function sidebar(){
   const link=key=>`<a href="#${key}" data-route="${key}" class="nav-item ${current===key?'active':''}" ${current===key?'aria-current="page"':''} title="${nav[key][0]}">${icon(nav[key][1],21)}<span>${nav[key][0]}</span>${key==='tasks'&&dayTasks(today()).some(t=>!t.done)?`<small>${fa(dayTasks(today()).filter(t=>!t.done).length)}</small>`:''}</a>`;
   $('#sidebar').innerHTML=`<div class="brand"><a href="#home" data-route="home"><b>۲۴</b><strong>بیست و چهار</strong></a>${button('collapse','panel-right','جمع و باز کردن منو','collapse')}</div>
@@ -33,8 +47,12 @@ function sidebar(){
     <div class="side-categories"><div class="mini-heading"><span>دسته‌بندی‌ها</span>${button('category-add','plus','دسته‌بندی جدید')}</div>
      ${db.categories.map(c=>`<div class="cat-link"><button data-do="filter-category" data-id="${c.id}">${dot(c.color)}<span>${esc(c.title)}</span></button>${button('category-edit','pencil','ویرایش دسته‌بندی','','data-id="'+c.id+'"')}</div>`).join('')}
     </div><div class="side-bottom">
-    <button class="theme-line" data-do="theme" role="switch" aria-checked="${db.theme==='dark'}" title="حالت شب">${icon('moon',20)}<span>حالت شب</span><i class="switch"></i></button>
-    <button class="profile" data-do="settings" title="تنظیمات"><img alt="" width="38" height="38" src="assets/avatar.svg"><span>${esc(db.name)}</span>${icon('settings',20)}</button></div>`;
+    ${cloudButton()}
+    <div class="account-line">
+      <button class="profile" data-do="settings" title="تنظیمات" aria-label="تنظیمات"><img alt="" width="36" height="36" src="assets/avatar.svg"><span>${esc(db.name)}</span>${icon('settings',18)}</button>
+      <button class="theme-line icon-btn" data-do="theme" role="switch" aria-checked="${db.theme==='dark'}" aria-label="حالت شب" title="${db.theme==='dark'?'حالت روشن':'حالت شب'}">${icon(db.theme==='dark'?'sunrise':'moon',19)}</button>
+    </div></div>`;
+  updateCloudStatus();
   const quick=['home','tasks','habits','timer'];
   $('#mobile-nav').innerHTML=quick.map(link).join('')+`<button data-do="drawer" class="nav-item ${quick.includes(current)?'':'active'}">${icon('menu',21)}<span>بیشتر</span></button>`;
   $('#mobile-nav [data-route="timer"] span').textContent='تایمر';
@@ -50,9 +68,9 @@ function dateButton(){return `<div class="date-label"><button type="button" data
 function header(){
   const home=current==='home';
   const upcoming=dayTasks(today()).some(t=>!t.done&&t.time);
-  const actions=button('search','search','جستجو')+button('bell','bell','یادآوری‌های امروز',upcoming?'unread':'')+button('ambience','headphones','صدای پس‌زمینه',Ambience.playing()?'is-playing':'');
+  const actions=button('search','search','جستجو')+button('bell','bell','یادآوری‌های امروز',upcoming?'unread':'')+button('ambience','headphones','صدای پس‌زمینه',Ambience.playing()?'is-playing':'')+cloudButton(true);
   const menu=button('drawer','menu','نمایش منو','mobile-toggle');
-  if(home) return `<header class="hero"><div class="wrap hero-inner"><div class="hero-copy"><div class="welcome">${menu}<h1>سلام، ${esc(db.name)}<span class="wave">👋</span></h1></div>${dateButton()}</div><div class="header-actions">${actions}</div></div></header>`;
+  if(home) return `<header class="wrap home-header"><div class="hero"><div class="hero-inner"><div class="hero-copy"><div class="welcome">${menu}<h1>سلام، ${esc(db.name)}!</h1></div>${dateButton()}</div><div class="header-actions">${actions}</div></div></div>${weekBar()}</header>`;
   return `<header class="wrap page-header"><div class="welcome">${menu}<h1>${nav[current][0]}</h1></div><div class="header-actions">${actions}</div></header>`;
 }
 function cardTitle(page,title,ic,tint,actions='',badge=''){
@@ -77,11 +95,13 @@ function taskCard(home=false,month=false){
   const items=home||month?all:(filterBy==='all'?all:db.tasks.filter(t=>t.category===filterBy).sort((a,b)=>a.date.localeCompare(b.date))).filter(t=>status==='all'||t.done===(status==='done'));
   const label=month?dateText(selected):selected===today()?'کارهای امروز':'کارهای روز';
   const badge=`<small class="badge">${fa(count)} از ${fa(all.length)}</small>`;
-  const head=cardTitle('tasks',label,'list-checks','blue',button('task-add','plus','کار جدید','soft-btn'),badge);
+  const add=home ? mainBtn('task-add','کار جدید','plus','quick-task') : button('task-add','plus','کار جدید','soft-btn');
+  const head=cardTitle('tasks',label,'list-checks','blue',add,badge);
   return `<section class="card panel tasks-card ${home?'compact':''}">
    ${home||month?head:`<div class="filter-line"><div class="segment">${[['all','همه'],['open','انجام‌نشده'],['done','انجام‌شده']].map(([id,text])=>`<button data-do="task-status" data-id="${id}" class="${status===id?'active':''}">${text}</button>`).join('')}</div>
    <select aria-label="فیلتر دسته‌بندی" id="filter-category"><option value="all">همه دسته‌ها</option>${db.categories.map(c=>`<option value="${c.id}" ${filterBy===c.id?'selected':''}>${esc(c.title)} (همه روزها)</option>`).join('')}</select></div>`}
-   <div class="task-list">${items.length?items.map(t=>taskRow(t,!home&&!month&&filterBy!=='all')).join(''):empty(home||month?'برای این روز کاری ثبت نکردی.':'کاری در این فهرست نیست.','task-add','کار جدید')}</div>
+   ${home&&all.length?`<progress class="task-progress" aria-label="پیشرفت کارهای روز" value="${count}" max="${all.length}"></progress>`:''}
+   <div class="task-list">${items.length?items.map(t=>taskRow(t,!home&&!month&&filterBy!=='all')).join(''):empty(home||month?'برای این روز کاری ثبت نکردی.':'کاری در این فهرست نیست.',home?null:'task-add','کار جدید')}</div>
   </section>`;
 }
 function habitCard(home=false){
@@ -129,7 +149,7 @@ function render(){
   document.title='بیست و چهار | '+nav[current][0];
   sidebar();
   let html='';
-  if(current==='home') html=weekBar()+`<div class="dashboard">
+  if(current==='home') html=`<div class="dashboard">
     ${taskCard(true)}<section class="card panel focus-card">${cardTitle('timer','پومودورو','timer','lilac',button('timer-settings','settings-2','تنظیمات پومودورو'))}<div id="clock-widget"></div></section>
     ${habitCard(true)}${mapPreview()}
     <div id="latest-notes"></div><div id="month-finance"></div>
@@ -140,6 +160,7 @@ function render(){
   if(current==='map'||modules[current]) html='<div id="tool"></div>';
   if(current==='timer') html=`<div class="timer-extra"><div id="ambience"></div>${mainBtn('focus-invite','تمرکز با دوستان','user-round','subtle')}</div>`+html;
   $('#page').innerHTML=header()+`<div class="wrap content ${current}">${html}</div>`;
+  updateCloudStatus();
   if(current==='home') {
     Focus.renderWidget($('#clock-widget'));
     Notes.renderWidget($('#latest-notes'));
@@ -249,8 +270,8 @@ function categoryForm(c){
 }
 function preferences(){
   const el=modal('تنظیمات',titleField('نام نمایشی',db.name,22)+`<label class="field">ظاهر سایت<select name="theme"><option value="dark">تیره</option><option value="light" ${db.theme==='light'?'selected':''}>روشن</option></select></label>
-    <p class="form-copy">برنامهٔ شخصی‌ات در همین مرورگر ذخیره می‌شه. برای انتقال به دستگاه دیگه، از پشتیبان‌گیری اختیاری استفاده کن.</p>
-    ${mainBtn('cloud','حساب و پشتیبان‌گیری','cloud','subtle')}
+    <p class="form-copy">برای مدیریت همگام‌سازی و انتقال برنامه‌ات بین دستگاه‌ها، وارد حساب ابری شو.</p>
+    ${mainBtn('cloud','حساب و همگام‌سازی','cloud','subtle')}
     ${hasSample()?mainBtn('clear-samples','پاک کردن کارها و عادت‌های نمونه','trash-2','plain danger'):''}`,
     values=>change(()=>{db.name=values.title;db.theme=values.theme;},'تنظیمات ذخیره شد.'));
   const clear=$('[data-do="clear-samples"]',el);
@@ -292,7 +313,7 @@ document.addEventListener('click',event=>{
     case 'collapse':if(window.innerWidth<=850)closeNav();else document.body.classList.toggle('collapsed');break;
     case 'theme':toggleTheme();break;
     case 'settings':preferences();break;
-    case 'cloud':Cloud.open();break;
+    case 'cloud':closeNav();Cloud.open();break;
     case 'ambience':Ambience.open();break;
     case 'focus-invite':navigate('social');Social.invite({kind:'focus',title:'تمرکز با دوستان',minutes:Focus.focusLength()});break;
     case 'date-picker':PersianPicker.open(selected,chooseDay,dayDots);break;

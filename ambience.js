@@ -13,7 +13,7 @@
   let chosen=library.find(t=>t.id===preferences.chosen), context,master,paused=true,dialog,nowPlaying,localUrl,sequence=0,error='',dbPromise;
   const memory=new Map();
   function save() {
-    try{localStorage.setItem(key,JSON.stringify({volume,enabled:[...enabled],chosen:chosen?.id,library:library.filter(t=>!memory.has(t.id))}));}
+    try{localStorage.setItem(key,JSON.stringify({volume,enabled:[...enabled],chosen:chosen?.id,library:library.filter(t=>!memory.has(t.id))}));window.Cloud?.changed();}
     catch{error='ذخیره‌سازی مرورگر غیرفعاله. تغییرات فقط تا بستن این صفحه می‌مونه.';}
   }
   function fileStore() {
@@ -31,7 +31,7 @@
     return new Promise((resolve,reject)=>{
       const tx=store.transaction('audio',op==='get'?'readonly':'readwrite');
       const bucket=tx.objectStore('audio');
-      const req=op==='put'?bucket.put(file,id):bucket[op](id);
+      const req=op==='put'||op==='add'?bucket[op](file,id):bucket[op](id);
       tx.oncomplete=()=>resolve(req.result);
       tx.onabort=tx.onerror=()=>reject(tx.error);
     });
@@ -281,7 +281,7 @@
       <div class="am-song-level" hidden><span>صدای آهنگ</span>${slider('song','بلندی آهنگ شخصی')}</div>
       <div class="am-songs"></div>
       <form class="am-add"><input type="url" dir="ltr" inputmode="url" placeholder="https://…/music.mp3" maxlength="4096" aria-label="لینک مستقیم آهنگ" required>${action('browse','انتخاب فایل صوتی','upload','icon-btn soft-btn')}<button class="icon-btn soft-btn" type="submit" title="افزودن لینک" aria-label="افزودن لینک">${icon('plus',19)}</button><input hidden type="file" accept="audio/*"></form>
-      <small class="am-help">لینک مستقیم HTTPS یا فایل صوتی انتخاب کن. فایل روی همین دستگاه می‌مونه.</small>
+        <small class="am-help">لینک مستقیم HTTPS یا فایل صوتی انتخاب کن. برای انتقال فایل، گزینهٔ پیوست‌ها را در حساب ابری فعال کن.</small>
       <p class="am-error" role="alert"></p>`;
     const link=el.querySelector('[type=url]'),file=el.querySelector('[type=file]');
     el.querySelector('form').onsubmit=event=>{
@@ -305,5 +305,5 @@
     host.innerHTML=`<section class="am-compact card" data-am-panel dir="rtl">${player()}<button type="button" class="btn subtle" data-am="open" aria-label="انتخاب صدا">${icon('sliders-horizontal',18)}<span>انتخاب صدا</span></button><p class="am-error" role="alert"></p></section>`;
     bind(host.firstElementChild);refresh();
   }
-  window.Ambience={mount,open,playing:()=>!paused};
+  window.Ambience={mount,open,playing:()=>!paused,fileAction};
 })();

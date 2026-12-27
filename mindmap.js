@@ -108,6 +108,7 @@
     function save() {
       try {
         localStorage.setItem(storageKey, JSON.stringify(db));
+        window.Cloud?.changed();
         find('.mm-save').innerHTML = svg('check', 15) + 'ذخیره شد';
       } catch { find('.mm-save').textContent = 'ذخیره در مرورگر ممکن نیست'; }
     }

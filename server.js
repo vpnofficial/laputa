@@ -1,4 +1,4 @@
-// Personal tools run locally. Collaboration is shared by users of this server.
+// Local fallback and public browser configuration. Supabase authenticates cloud requests directly.
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -37,7 +37,7 @@ const site = http.createServer((req,res)=>{
    res.end(JSON.stringify({clientId:process.env.GOOGLE_CLIENT_ID||''}));return;
  }
  const file = url==='/' ? 'index.html' : url.slice(1);
- if(!/^(?:index\.html|(?:app|calendar|mindmap|style|data|timer|social|finance|notes|workspace|projects|ambience|schedule|cloud)\.(?:js|css)|assets\/[\w-]+\.(?:js|woff2|svg|txt))$/.test(file)){
+ if(!/^(?:index\.html|(?:app|calendar|mindmap|style|data|timer|social|finance|notes|workspace|projects|ambience|schedule|cloud|media-sync|workspace-sync)\.(?:js|css)|assets\/[\w-]+\.(?:js|woff2|svg|txt))$/.test(file)){
    res.writeHead(404).end(); return;
  }
  fs.readFile(path.join(__dirname,file),(error,data)=>{

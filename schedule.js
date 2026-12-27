@@ -26,7 +26,7 @@
   const rows=day=>events.filter(e=>e.date===day).sort((a,b)=>Number(b.allDay||false)-Number(a.allDay||false)||a.start-b.start||b.end-a.end);
   function dots(day) { return [...new Set(rows(day).map(e=>color(e.color)))].slice(0,3); }
   function write(next) {
-    try { localStorage.setItem(KEY,JSON.stringify(next)); }
+    try { localStorage.setItem(KEY,JSON.stringify(next)); window.Cloud?.changed(); }
     catch { return 'تغییرات ذخیره نشد. فضای خالی و دسترسی مرورگر را بررسی کن.'; }
     events=next;
     return '';
@@ -266,7 +266,8 @@
     }
     try{input.value=localStorage.getItem(CLIENT)||'';}catch{}
     if(!input.value){
-      fetch('/api/calendar/config',{signal:controller.signal}).then(r=>r.ok?r.json():null).then(v=>{if(!input.value && v?.clientId)input.value=v.clientId;}).catch(()=>{});
+      if(window.PLANNER_PUBLIC)input.value ||= window.PLANNER_PUBLIC.clientId || '';
+      else fetch('/api/calendar/config',{signal:controller.signal}).then(r=>r.ok?r.json():null).then(v=>{if(!input.value && v?.clientId)input.value=v.clientId;}).catch(()=>{});
     }
     status.textContent='در حال آماده‌سازی اتصال…';
     try{await loadIdentity();ready=true;status.textContent='';update();}

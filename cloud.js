@@ -1,207 +1,340 @@
-// Supabase is loaded only when the user opens account settings. No automatic uploads.
+// Supabase Auth is shared by the personal workspace and the friends panel.
+// A cloud account alone never starts uploading this browser's data.
 (() => {
   'use strict';
-  const keys={planner:'planner24.main.v1',maps:'mindmaps.v1',calendar:'planner24.schedule.v1',notes:'planner24.notes.v2',finance:'planner24.finance.v1'};
-  const labels={planner:'کارها، پروژه‌ها و عادت‌ها',maps:'نقشه‌ها',calendar:'تقویم',notes:'یادداشت‌ها',finance:'اطلاعات مالی'};
-  let client, loading;
-  const table='planner_backups';
-  const bad=()=>{throw Error('نسخهٔ پشتیبان معتبر نیست. تغییری ایجاد نشد.');};
-  const outdated='نسخهٔ ابری تغییر کرده. دوباره بررسی کن.';
-  const first='هنوز نسخهٔ پشتیبان نداری.';
-  function report(error){
-    if(['PGRST205','42P01','42501'].includes(error?.code))return 'جدول خصوصی فعال نیست. مدیر سایت باید فایل SQL پشتیبان را در Supabase اجرا کند.';
-    if(error?.code==='23505')return outdated;
-    if(error?.code==='email_not_confirmed')return 'اول ایمیل تأیید رو باز کن.';
-    if(error?.code==='invalid_credentials')return 'ایمیل یا رمز عبور درست نیست.';
-    if(error?.code==='user_already_exists')return 'این حساب قبلاً ساخته شده. وارد شو.';
-    if(error?.status===429)return 'درخواست‌های زیادی ثبت شده. چند دقیقه بعد تلاش کن.';
-    if(error?.name==='QuotaExceededError')return 'فضای مرورگر برای بازگردانی کافی نیست.';
-    if(/[آ-ی]/.test(error?.message))return error.message;
-    return 'ارتباط با سرویس برقرار نشد. اینترنت و تنظیمات حساب رو بررسی کن.';
+  const prefsKey='planner24.sync.v1';
+  const setup='برای آماده‌سازی دیتابیس، فایل supabase/setup.sql را در SQL Editor پروژه اجرا کن.';
+  const conflict='نسخهٔ ابری تغییر کرده. قبل از ادامه، نسخهٔ جدید را بررسی کن.';
+  const missing='نشانی پروژه و کلید عمومی Supabase را در تنظیمات سایت وارد کن.';
+  let client,config,connecting,identity,dialog,job,timer,liveView,pendingRecovery=false;
+  let badge={text:'ذخیره روی دستگاه',state:'local'};
+  function status(state,text){
+    badge={state,text};
+    document.dispatchEvent(new CustomEvent('planner:cloud-status',{detail:badge}));
+  }
+  function describe(err){
+    if(err?.message==='planner_conflict')return conflict;
+    if(err?.message==='planner_account_changed')return 'حساب فعال تغییر کرده. دوباره وارد شو.';
+    if(['PGRST202','PGRST205','42P01','42883','42501'].includes(err?.code))return setup;
+    if(err?.code==='23505')return 'این شناسه قبلاً استفاده شده است.';
+    if(err?.code==='email_not_confirmed')return 'ابتدا ایمیلت را تأیید کن.';
+    if(err?.code==='invalid_credentials')return 'ایمیل یا رمز عبور درست نیست.';
+    if(err?.code==='user_already_exists')return 'این حساب قبلاً ساخته شده است.';
+    if(err?.code==='weak_password')return 'رمز قوی‌تری انتخاب کن.';
+    if(err?.status===429)return 'کمی بعد دوباره تلاش کن.';
+    if(err?.name==='QuotaExceededError')return 'فضای مرورگر کافی نیست. اطلاعات فعلی دستگاه حفظ شد.';
+    if(/[آ-ی]/.test(err?.message))return err.message;
+    return 'ارتباط با سرویس ابری برقرار نشد. تنظیمات پروژه و اتصال اینترنت را بررسی کن.';
+  }
+  function prefs(){
+    try{
+      const p=JSON.parse(localStorage.getItem(prefsKey));
+      if(identity && p?.account===identity.id && p?.url===config?.url && p.revision)return p;
+    }catch{}
+    return null;
+  }
+  function remember(value){
+    if(value)localStorage.setItem(prefsKey,JSON.stringify(value));
+    else {clearTimeout(timer);localStorage.removeItem(prefsKey);}
+  }
+  function setIdentity(next){
+    if(identity?.id===next?.id && identity!==undefined){identity=next;return;}
+    const previous=identity;identity=next||null;clearTimeout(timer);
+    if(previous && previous.id!==identity?.id){
+      try{remember(null);}catch{}
+      dialog?.close();
+    }
+    const p=prefs();
+    if(!identity)status('local','ذخیره روی دستگاه');
+    else if(p){status('busy','بررسی تغییرات…');setTimeout(check,0);}
+    else status('ready','حساب متصل است');
+    document.dispatchEvent(new Event('planner:account'));
   }
   async function connect(){
     if(client)return client;
-    if(loading)return loading;
-    loading=(async()=>{
-      const res=await fetch('/api/cloud/config',{cache:'no-store'});
-      const {url,publishable}=await res.json();
-      if(!url||!publishable)throw Error('تنظیمات Supabase روی این سرور وارد نشده.');
-      if(!window.supabase)await new Promise((ok,fail)=>{
-        const script=document.createElement('script');script.src='/vendor/supabase.js';
-        script.onload=ok;script.onerror=()=>fail(Error('کتابخانهٔ Supabase روی سرور نصب نشده.'));document.head.append(script);
-      });
-      client=window.supabase.createClient(url,publishable,{auth:{detectSessionInUrl:false}});
-      return client;
-    })();
-    try{return await loading;}finally{loading=null;}
-  }
-  function capture(includeFinance){
-    const payload={version:1};
-    for(const [name,key] of Object.entries(keys)){
-      if(name==='finance'&&!includeFinance)continue;
-      const value=JSON.parse(localStorage.getItem(key));
-      if(value==null)continue;
-      if(name==='planner')delete value.notes;
-      if(name==='notes')for(const note of value)note.media=note.media.filter(m=>m.kind!=='local');
-      payload[name]=value;
-    }
-    if(!payload.planner||!stored)throw Error('ذخیره‌سازی محلی رو بررسی کن و دوباره تلاش کن.');
-    if(new Blob([JSON.stringify(payload)]).size>4500000)throw Error('حجم نسخه بیش از حد مجازه.');
-    return payload;
-  }
-  function validate(payload){
-    if(payload?.version!==1||!payload.planner)bad();
-    const planner=payload.planner;
-    const isDay=day=>/^\d{4}-\d\d-\d\d$/.test(day)&&Number.isFinite(+localDate(day));
-    const list=(items,test)=>Array.isArray(items)&&items.every(x=>x && typeof x==='object' && test(x));
-    const item=x=>typeof x.id==='string'&&/^[a-zA-Z0-9_-]+$/.test(x.id)&&typeof x.title==='string';
-    if(typeof planner.name!=='string'||!['light','dark'].includes(planner.theme)||!list(planner.categories,item)||!list(planner.tasks,x=>item(x)&&isDay(x.date)&&(!x.due||isDay(x.due)))||!list(planner.habits,x=>item(x)&&Array.isArray(x.dates))||!list(planner.projects||[],item))bad();
-    if(payload.maps && (!payload.maps.maps?.length||!list(payload.maps.maps,m=>{
-      if(!Array.isArray(m.nodes)||m.nodes[0]?.id!==0||m.nodes[0].parent!==null)return false;
-      const seen=new Set([0]);
-      for(const n of m.nodes){if(!Number.isSafeInteger(n.id)||!Number.isInteger(n.color)||typeof n.label!=='string'||!Number.isFinite(n.x)||!Number.isFinite(n.y))return false;}
-      const pending=new Map(m.nodes.slice(1).map(n=>[n.id,n.parent]));
-      if(pending.size!==m.nodes.length-1||pending.has(0))return false;
-      for(const id of pending.keys()){
-        let p=id;const chain=new Set();
-        while(!seen.has(p)){if(chain.has(p)||!pending.has(p))return false;chain.add(p);p=pending.get(p);}
-        chain.forEach(k=>seen.add(k));
-      }
-      return true;
-    })))bad();
-    if(payload.calendar&&!list(payload.calendar,x=>item(x)&&isDay(x.date)))bad();
-    if(payload.notes&&!list(payload.notes,x=>item(x)&&Array.isArray(x.media)))bad();
-    if(payload.finance&&!['rows','loans','goals'].every(k=>list(payload.finance[k],x=>item(x)&&isDay(x.date))))bad();
-  }
-  function restore(payload){
-    validate(payload);
-    const previous=new Map();
-    try{
-      for(const [name,key] of Object.entries(keys)){
-        if(!Object.hasOwn(payload,name))continue;
-        const prev=localStorage.getItem(key);previous.set(key,prev);
-        // Device-only images are not sent to the cloud. Retain their associations when possible.
-        if(name==='notes'){
-          const existing=JSON.parse(prev)||[];
-          for(const old of existing){
-            const local=old.media?.filter(media=>media.kind==='local');if(!local?.length)continue;
-            const note=payload.notes.find(n=>n.id===old.id);
-            if(note)note.media.push(...local);else payload.notes.push(old);
-          }
+    if(location.protocol==='file:')return null;
+    if(connecting)return connecting;
+    connecting=(async()=>{
+      if(!config){
+        config=window.PLANNER_PUBLIC;
+        if(!config){
+          const response=await fetch('/api/cloud/config',{cache:'no-store',signal:AbortSignal.timeout(9000)});
+          if(!response.ok)throw Error(missing);
+          config=await response.json();
         }
-        localStorage.setItem(key,JSON.stringify(payload[name]));
       }
+      const {url,publishable}=config;
+      if(!url||!publishable)return null;
+      if(!window.supabase)await new Promise((resolve,reject)=>{
+        const script=document.createElement('script');
+        script.src=window.PLANNER_PUBLIC?'vendor/supabase.js':'/vendor/supabase.js';
+        script.onload=resolve;script.onerror=()=>reject(Error('کتابخانهٔ Supabase بارگذاری نشد. نصب بسته‌ها را بررسی کن.'));
+        document.head.append(script);
+      });
+      const instance=window.supabase.createClient(url,publishable);
+      instance.auth.onAuthStateChange((event,session)=>{
+        if(event==='PASSWORD_RECOVERY')pendingRecovery=true;
+        // Never await SDK calls inside an Auth callback.
+        setTimeout(()=>{
+          if(instance!==client)return;
+          if(event!=='INITIAL_SESSION')setIdentity(session?.user||null);
+          if(pendingRecovery&&identity&&!dialog?.open)open();
+        },0);
+      });
+      const {data,error}=await instance.auth.getSession();if(error)throw error;
+      client=instance;setIdentity(data.session?.user||null);return client;
+    })();
+    try{return await connecting;}finally{connecting=null;}
+  }
+  async function assertSession(id){
+    const {data,error}=await client.auth.getSession();
+    if(error||!id||data.session?.user?.id!==id||identity?.id!==id)throw Error('planner_account_changed');
+  }
+  async function signOut(){
+    if(job)throw Error('تا پایان ذخیره‌سازی صبر کن.');
+    const {error}=await client.auth.signOut({scope:'local'});if(error)throw error;
+    setIdentity(null);
+  }
+  async function social(action,body={},signal){
+    try{
+      if(!await connect())return window.PLANNER_PUBLIC?{user:null,cloud:true,unconfigured:true}:null;
+      if(action==='logout')await signOut();
+      if(!identity){
+        if(['logout','state'].includes(action))return {user:null,cloud:true};
+        throw Object.assign(Error('ابتدا وارد حساب ابری شو.'),{status:401});
+      }
+      const owner=identity.id;
+      let query=client.rpc('planner_social',{action,body});
+      if(signal&&query.abortSignal)query=query.abortSignal(signal);
+      const {data,error}=await query;if(error)throw error;
+      if(identity?.id!==owner)throw Error('planner_account_changed');
+      return {...data,cloud:true,needsProfile:data.needsProfile||(!data.user&&action==='state')};
+    }catch(error){throw Object.assign(Error(describe(error)),{status:error.status||400});}
+  }
+  async function rpc(id,action,revision=null,payload=null){
+    await assertSession(id);
+    const {data,error}=await client.rpc('planner_workspace',{p_account:id,p_action:action,p_revision:revision,p_payload:payload});
+    if(error)throw error;
+    if(identity?.id!==id)throw Error('planner_account_changed');
+    return data;
+  }
+  function exclusive(task){
+    if(job)throw Error('ذخیره یا دریافت قبلی هنوز تمام نشده.');
+    job=Promise.resolve().then(task).finally(()=>{job=null;});return job;
+  }
+  function changed(section){
+    const p=prefs();if(!p || (section==='finance'&&!p.finance))return;
+    try{
+      p.dirty=true; p.changeId=createId();remember(p);
+      status('busy','در انتظار ذخیره');clearTimeout(timer);timer=setTimeout(check,1700);
+    }catch{status('error','ذخیرهٔ محلی ناموفق');}
+  }
+  async function current(id,revision){
+    const remote=await rpc(id,'read');
+    if(remote.revision!==revision)throw Error('planner_conflict');
+    return remote.payload;
+  }
+  async function upload(id,revision,options,automatic=false){
+    const start=prefs();
+    status('busy','در حال ذخیره…');
+    const doc=PlannerWorkspace.capture(options);
+    const previous=revision?await current(id,revision):null;
+    if(options.media)await PlannerMedia.upload(client,id,doc,previous);
+    let next;
+    try{
+      if(automatic&&prefs()?.revision!==revision)throw Error('همگام‌سازی متوقف شد.');
+      next=await rpc(id,'save',revision,doc);
     }catch(error){
-      for(const key of previous.keys())localStorage.removeItem(key);
-      for(const [key,value] of previous)if(value!=null)localStorage.setItem(key,value);
+      if(error.code||error.message==='planner_conflict')await PlannerMedia.discard(client,id,doc).catch(()=>{});
       throw error;
     }
-    location.reload();
+    const active=prefs();
+    const dirty=active?.changeId!==start?.changeId;
+    if(!automatic||active?.revision===revision){
+      remember(options.auto?{...options,url:config.url,account:id,revision:next.revision,dirty}:null);
+    }
+    liveView?.(next);
+    status('synced',options.auto?'ذخیرهٔ خودکار روشن':'ذخیره شد');
+    if(dirty&&options.auto)changed();
+    await PlannerMedia.cleanup(client,id,previous,doc);
+    return next;
   }
+  async function check(){
+    const p=prefs();if(!p)return;
+    if(job){clearTimeout(timer);timer=setTimeout(check,2200);return;}
+    try{
+      await exclusive(async()=>{
+        const head=await rpc(p.account,'head');
+        if(prefs()?.revision!==p.revision)return;
+        if(head.revision!==p.revision){status('error','نسخهٔ جدید در ابر');return;}
+        if(prefs()?.dirty)await upload(p.account,p.revision,prefs(),true);
+        else status('synced','ذخیرهٔ خودکار روشن');
+      });
+    }catch(err){status('error',err.message==='planner_conflict'?'نسخهٔ جدید در ابر':'ذخیره را بررسی کن');}
+  }
+  window.addEventListener('online',check);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden||prefs()?.dirty)check();});
+  setInterval(()=>{if(!document.hidden&&prefs())check();},90000);
   function open(forFriends=false){
-    const box=modal('حساب ابری',`<div class="cl-view"></div><p role="status" class="cl-message"></p>`);
+    if(dialog?.open)return;
+    const box=dialog=modal(forFriends?'حساب دوستان':'حساب و همگام‌سازی',
+      '<div class="cl-view"></div><p role="status" class="cl-message"></p>');
     box.classList.add('cl-dialog');
-    const body=$('.cl-view',box), status=$('.cl-message',box);
-    const act=(id,label,ic,cls='subtle')=>`<button type="button" class="btn ${cls}" data-cloud="${id}">${icon(ic,17)}${label}</button>`;
-    const fields=()=>`<label class="field">ایمیل<input name="email" type="email" dir="ltr" autocomplete="email" required></label><label class="field">رمز عبور<input name="password" type="password" dir="ltr" minlength="8" required autocomplete="${signUp?'new-password':'current-password'}" placeholder="حداقل ۸ نویسه"></label>`;
-    let signUp=false, user, snapshot, busy=false, profile=false;
+    const body=$('.cl-view',box),message=$('.cl-message',box),form=$('form',box);
+    const act=(id,label,symbol,style='subtle')=>`<button type="button" class="btn ${style}" data-cloud="${id}">${icon(symbol,17)}${label}</button>`;
+    const submit=label=>`<button class="btn" type="submit">${label}</button>`;
+    const choice=(key,label,checked)=>`<label class="cl-permission"><input type="checkbox" name="${key}" ${checked?'checked':''}>${label}</label>`;
+    const stamp=ts=>new Date(ts).toLocaleString('fa-IR',{dateStyle:'medium',timeStyle:'short'});
+    let mode='login',busy=false,snapshot,accountId;
+    box.addEventListener('close',()=>{if(dialog===box){liveView=null;dialog=null;}},{once:true});
     if(location.protocol==='file:'){
-      body.innerHTML='<p class="form-copy">برای استفاده از حساب ابری، برنامه را از روی سرور باز کن. نسخهٔ آفلاین اطلاعات را در همین مرورگر نگه می‌دارد.</p>';return;
+      body.innerHTML='<p class="form-copy">در نسخهٔ آفلاین، داده‌ها روی همین دستگاه می‌مانند. برای اتصال حساب، سایت را روی سرور باز کن.</p>';return;
     }
-    function login(){
-      profile=false;
-      body.innerHTML=`<p class="form-copy">${forFriends?'با حساب ابری وارد بخش دوستان شو.':'برای پشتیبان‌گیری اختیاری با ایمیلت وارد شو.'}</p>${fields()}
-        <div class="cl-actions"><button class="btn" type="submit">${signUp?'ساخت حساب':'ورود'}</button>${act('switch',signUp?'ورود به حساب':'ثبت‌نام','user-round','plain')}</div>`;
-    }
-    async function account(){
-      const {data,error}=await client.auth.getSession();if(error)throw error;
-      user=data.session?.user;
-      if(!user){login();return;}
-      if(forFriends)return enterFriends();
-      profile=false;
-      body.innerHTML=`<strong class="cl-email" dir="ltr">${esc(user.email)}</strong>
-        <p class="form-copy">با زدن دکمهٔ ذخیره، کارها، پروژه‌ها، عادت‌ها، نقشه‌ها، متن یادداشت‌ها، لینک‌ها و رویدادهای تقویم به حساب شخصی‌ات منتقل می‌شن. عکس‌های دستگاه و فایل‌های صدا محلی می‌مونن.</p>
-        <label class="cl-permission"><input type="checkbox" name="finance">اطلاعات مالی هم در نسخه ذخیره شود</label>
-        <div class="cl-snapshot"></div><div class="cl-actions">${act('friends','ورود به بخش دوستان','user-round','plain')}${act('out','خروج از حساب ابری','log-out','plain')}</div>`;
-      await refresh();
-    }
-    async function enterFriends(){
-      const {data,error}=await client.auth.getSession();if(error)throw error;
-      if(!data.session || data.session.user.id!==user.id)throw Error('دوباره وارد حساب شو.');
-      const payload=profile?Object.fromEntries(new FormData($('form',box))):{};
-      const res=await fetch('/api/social/supabase',{method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify(payload)});
-      const result=await res.json();if(!res.ok)throw Error(result.error||'ورود به بخش دوستان انجام نشد.');
-      if(result.needsProfile){
-        profile=true;
-        body.innerHTML=`<p class="form-copy">برای معرفی به دوستات، یک نام و شناسه برای این سرور انتخاب کن.</p>
-          <label class="field">نام نمایشی<input required maxlength="40" name="name" value="${esc(db.name)}"></label>
-          <label class="field">شناسهٔ دوستان<input required dir="ltr" name="username" pattern="[A-Za-z0-9_]{3,24}" placeholder="your_id"></label>
-          <button class="btn" type="submit">ساخت نمایهٔ دوستان</button>`;return;
-      }
-      box.close();navigate('social');
-    }
-    async function refresh(){
-      snapshot=null;
-      const slot=$('.cl-snapshot',box);
-      slot.innerHTML=act('refresh','بررسی دوباره','refresh-cw');
-      const {data,error}=await client.from(table).select('updated_at,revision').eq('user_id',user.id).maybeSingle();
-      if(error)throw error;
-      snapshot=data;
-      slot.innerHTML=`<p>${data?'آخرین نسخه · '+new Date(data.updated_at).toLocaleString('fa-IR',{dateStyle:'medium',timeStyle:'short'}):first}</p><div class="cl-actions">${act('upload','ذخیرهٔ نسخه','upload','')}${data?act('restore','بازگردانی','download')+act('delete','حذف','trash-2','plain danger'):''}</div>`;
-    }
-    function confirm(label,text,callback){
-      modal(label,`<p class="form-copy">${esc(text)}</p>`,()=>run(callback),label);
-    }
-    async function run(job){
+    async function run(task){
       if(busy||!box.open)return;
-      busy=true;body.inert=true;status.textContent='در حال بررسی…';
-      try{const message=await job();status.textContent=message||'';}
-      catch(error){status.textContent=report(error);}
+      busy=true;body.inert=true;message.textContent='در حال بررسی…';
+      try{message.textContent=await task()||'';}
+      catch(err){message.textContent=describe(err);if(identity)status('error',err.message==='planner_conflict'?'نسخهٔ جدید در ابر':'اتصال را بررسی کن');}
       finally{busy=false;body.inert=false;}
     }
-    $('form',box).onsubmit=event=>{
-      event.preventDefault();
+    const confirm=(title,text,fn)=>modal(title,`<p class="form-copy">${esc(text)}</p>`,()=>{run(()=>exclusive(fn));},title);
+    function auth(kind='login'){
+      mode=kind;const signup=mode==='signup',reset=mode==='reset',recover=mode==='recover';
+      const intro=reset?'لینک تغییر رمز به ایمیلت فرستاده می‌شود.':recover?'رمز جدید حساب را وارد کن.':forFriends?'برای پیداکردن دوستان و پیوستن به اتاق‌ها وارد شو.':'کارها، یادداشت‌ها و برنامه‌هایت را روی دستگاه‌های دیگر هم داشته باش.';
+      body.innerHTML=`<div class="cl-intro">${icon('cloud',23)}<span>${intro}</span></div>
+        ${recover?'':'<label class="field">ایمیل<input name="email" type="email" dir="ltr" autocomplete="email" placeholder="name@example.com" required></label>'}
+        ${reset?'':`<label class="field">${recover?'رمز جدید':'رمز عبور'}<input name="password" type="password" dir="ltr" minlength="8" required autocomplete="${signup||recover?'new-password':'current-password'}" placeholder="حداقل ۸ نویسه"></label>`}
+        <div class="cl-actions">${submit(signup?'ساخت حساب':reset?'ارسال لینک':recover?'ثبت رمز':'ورود')}
+        ${recover?'':act('switch',mode==='login'?'ساخت حساب':'ورود به حساب','user-round','plain')}</div>
+        ${mode==='login'?act('reset','رمزم را فراموش کردم','mail','plain cl-recover'):''}`;
+    }
+    async function friends(fields={}){
+      const data=await social('supabase',fields);
+      if(data.needsProfile){
+        mode='profile';
+        body.innerHTML=`<p class="form-copy">دوستانت با این شناسه پیدایت می‌کنند.</p>
+          <label class="field">نام نمایشی<input name="name" maxlength="40" value="${esc(db.name)}" required></label>
+          <label class="field">شناسهٔ دوستان<input name="username" dir="ltr" autocomplete="off" pattern="[A-Za-z0-9_]{3,24}" placeholder="your_id" required></label>
+          <p class="cl-note">۳ تا ۲۴ حرف انگلیسی، عدد یا زیرخط</p>${submit('ساخت نمایهٔ دوستان')}`;
+        return;
+      }
+      box.close();closeNav();navigate('social');
+    }
+    function showHead(info){
+      if(mode!=='account'||!box.open)return;
+      snapshot=info;const p=prefs();
+      const warning=p&&p.revision!==info.revision;
+      const summary=info.revision?'آخرین ذخیره · '+stamp(info.updated_at):'هنوز داده‌ای در ابر ذخیره نشده.';
+      $('.cl-snapshot',box).innerHTML=`<div class="cl-row"><strong>${summary}</strong>${act('refresh','بررسی','refresh-cw','plain')}</div>
+        ${warning?'<p class="cl-alert">نسخهٔ دیگری ذخیره شده. ذخیرهٔ خودکار تا انتخاب تو متوقف است.</p>':''}
+        ${choice('finance','اطلاعات مالی و اقساط',!!p?.finance)}
+        ${choice('media','عکس‌ها و فایل‌های صوتی تا ۲۵ مگابایت',!!p?.media)}
+        ${choice('auto','ذخیرهٔ خودکار تغییرات این دستگاه',!!p)}
+        <div class="cl-actions">${act('upload','ذخیره در ابر','upload','')}${info.revision?act('restore','دریافت از ابر','download'):''}</div>
+        ${p?act('pause','توقف ذخیرهٔ خودکار','pause','plain'):''}
+        ${info.revision?act('delete','حذف نسخهٔ ابری','trash-2','plain danger'):''}`;
+    }
+    async function refresh(){
+      if(job)await job;
+      const info=await rpc(accountId,'head');showHead(info);
+      if(!prefs())status('ready','حساب متصل است');
+      else if(info.revision!==prefs().revision)status('error','نسخهٔ جدید در ابر');
+    }
+    async function account(){
+      if(!identity){auth();return;}
+      accountId=identity.id;
+      if(pendingRecovery){auth('recover');return;}
+      if(forFriends)return friends();
+      mode='account';liveView=showHead;
+      body.innerHTML=`<div class="cl-row"><bdi dir="ltr" class="cl-email">${esc(identity.email)}</bdi>${act('out','خروج','log-out','plain')}</div>
+        <p class="cl-note">کارها، پروژه‌ها، عادت‌ها، نقشه‌ها، تقویم، تایمر، متن یادداشت‌ها، لینک‌ها و تنظیمات صدا ذخیره می‌شوند. برای دریافت تغییرات دستگاه دیگر «دریافت از ابر» را بزن.</p>
+        <section class="cl-snapshot">${act('refresh','بررسی دوباره','refresh-cw')}</section>
+        <p class="cl-note">با خروج، اطلاعات محلی روی این مرورگر باقی می‌ماند.</p>
+        <div class="cl-actions">${act('friends','ورود به دوستان','user-round')}
+        ${act('legacy','پشتیبان قدیمی','download','plain')}</div><div class="cl-legacy"></div>`;
+      await refresh();
+    }
+    async function legacy(){
+      await assertSession(accountId);
+      const {data,error}=await client.from('planner_backups').select('updated_at,revision').eq('user_id',accountId).maybeSingle();
+      if(error)throw error;
+      const area=$('.cl-legacy',box);
+      if(!data){area.replaceChildren();return 'پشتیبان قدیمی پیدا نشد.';}
+      area.innerHTML=`<p class="cl-note">نسخهٔ قدیمی · ${stamp(data.updated_at)}</p><div class="cl-actions">${act('old-restore','دریافت قدیمی','download')}${act('old-delete','حذف قدیمی','trash-2','plain danger')}</div>`;
+      area.dataset.revision=data.revision;
+    }
+    form.onsubmit=e=>{
+      e.preventDefault();const fields=Object.fromEntries(new FormData(form));
       run(async()=>{
-        if(profile)return enterFriends();
-        if(user)return;
-        const credentials=Object.fromEntries(new FormData(event.target));
-        const {data,error}=signUp?await client.auth.signUp(credentials):await client.auth.signInWithPassword(credentials);
+        if(mode==='profile')return friends(fields);
+        if(mode==='reset'){
+          const {error}=await client.auth.resetPasswordForEmail(fields.email,{redirectTo:location.origin+location.pathname});if(error)throw error;
+          auth();return 'اگر حسابی با این ایمیل وجود داشته باشد، لینک تغییر رمز ارسال می‌شود.';
+        }
+        if(mode==='recover'){
+          const {error}=await client.auth.updateUser({password:fields.password});if(error)throw error;
+          pendingRecovery=false;await account();return 'رمز جدید ثبت شد.';
+        }
+        if(!['signup','login'].includes(mode))return;
+        const {data,error}=mode==='signup'?await client.auth.signUp({...fields,options:{emailRedirectTo:location.origin+location.pathname}}):await client.auth.signInWithPassword(fields);
         if(error)throw error;
-        if(!data.session){signUp=false;login();return 'لینک تأیید ایمیل رو باز کن و دوباره وارد شو.';}
-        await account();
+        if(!data.session){auth();return 'لینک تأیید ایمیل را باز کن و دوباره وارد شو.';}
+        setIdentity(data.session.user);return account();
       });
     };
-    body.onclick=event=>{
-      const cmd=event.target.closest('[data-cloud]')?.dataset.cloud;if(!cmd||busy)return;
-      status.textContent='';
-      if(cmd==='switch'){signUp=!signUp;login();return;}
-      if(cmd==='out')return run(async()=>{const {error}=await client.auth.signOut({scope:'local'});if(error)throw error;user=null;login();return 'از حساب ابری خارج شدی. اطلاعات مرورگر و حساب دوستان باقی می‌مونن.';});
-      if(cmd==='friends')return run(enterFriends);
+    body.onclick=e=>{
+      const cmd=e.target.closest('[data-cloud]')?.dataset.cloud;if(!cmd||busy)return;
+      message.textContent='';
+      if(cmd==='switch')return auth(mode==='login'?'signup':'login');
+      if(cmd==='reset')return auth('reset');
       if(cmd==='refresh')return run(refresh);
-      const filter=q=>q.eq('user_id',user.id).eq('revision',snapshot.revision);
-      if(cmd==='upload'){
-        const finance=$('[name=finance]',box).checked;
-        confirm('ذخیرهٔ نسخه', (snapshot?'نسخهٔ ابری قبلی جایگزین می‌شه. ':'')+(finance?'اطلاعات مالی هم ارسال می‌شه.':'اطلاعات مالی در نسخهٔ جدید نیست.'),async()=>{
-          const payload=capture(finance);validate(payload);
-          const {data:session}=await client.auth.getSession();if(session.session?.user.id!==user.id)throw Error('دوباره وارد حساب شو.');
-          const q=client.from(table);
-          const {data,error}=await (snapshot?filter(q.update({payload})):q.insert({payload})).select('revision');
-          if(error)throw error;if(!data?.length)throw Error(outdated);
-          await refresh();return 'نسخهٔ جدید ذخیره شد.';
+      if(cmd==='friends')return run(()=>friends());
+      if(cmd==='legacy')return run(legacy);
+      if(cmd==='out')return run(signOut);
+      if(cmd==='pause')return run(()=>{remember(null);showHead(snapshot);status('ready','ذخیره روی دستگاه');return 'ذخیرهٔ خودکار متوقف شد.';});
+      if(cmd==='old-restore'||cmd==='old-delete'){
+        const remove=cmd==='old-delete', area=$('.cl-legacy',box);
+        const revision=area.dataset.revision;
+        return confirm(remove?'حذف پشتیبان قدیمی':'دریافت نسخهٔ قدیمی',remove?'نسخهٔ قدیمی برای همیشه حذف می‌شود.':'بخش‌های موجود در نسخهٔ قدیمی جایگزین اطلاعات مرورگر می‌شوند. ذخیرهٔ خودکار متوقف می‌شود.',async()=>{
+          await assertSession(accountId);
+          const table=client.from('planner_backups');
+          const {data,error}=await (remove?table.delete().select('revision'):table.select('payload')).eq('user_id',accountId).eq('revision',revision).maybeSingle();
+          if(error)throw error;if(!data)throw Error(conflict);
+          if(remove){area.replaceChildren();return 'پشتیبان قدیمی حذف شد.';}
+          remember(null);PlannerWorkspace.restore(data.payload);location.reload();
         });
       }
-      if(cmd==='delete')confirm('حذف نسخهٔ ابری','نسخهٔ ابری برای همیشه حذف می‌شه. اطلاعات این دستگاه حفظ می‌شه.',async()=>{
-        const {data,error}=await filter(client.from(table).delete()).select('revision');if(error)throw error;if(!data.length)throw Error(outdated);
-        await refresh();return 'نسخه حذف شد.';
-      });
-      if(cmd==='restore')run(async()=>{
-        const {data,error}=await filter(client.from(table).select('payload')).maybeSingle();if(error)throw error;if(!data)throw Error(outdated);
-        validate(data.payload);
-        const sections=Object.keys(keys).filter(k=>Object.hasOwn(data.payload,k)).map(k=>labels[k]);
-        confirm('بازگردانی',sections.join('، ')+' در این مرورگر با نسخهٔ ابری جایگزین می‌شن. ادامه می‌دی؟',()=>restore(data.payload));
+      if(!snapshot)return;
+      const {revision}=snapshot;
+      if(cmd==='upload'){
+        const options=Object.fromEntries(['auto','finance','media'].map(name=>[name,form.elements.namedItem(name).checked]));
+        const warning=(revision?'نسخهٔ ابری قبلی جایگزین می‌شود. ':'')+
+          (options.finance?'اطلاعات مالی ارسال می‌شود. ':'اطلاعات مالی در نسخهٔ جدید نیست. ')+
+          (options.media?'عکس‌ها و صداها هم فرستاده می‌شوند. ':'فایل‌های دستگاه در نسخهٔ جدید نیستند. ')+
+          (options.auto?'تغییرات بعدی این مرورگر خودکار ذخیره می‌شوند.':'ذخیرهٔ خودکار خاموش خواهد بود.');
+        confirm('ذخیره در ابر',warning,async()=>{
+          await upload(accountId,revision,options);return 'تغییرات با موفقیت ذخیره شد.';
+        });
+      }
+      if(cmd==='restore'){
+        const text='اطلاعات این مرورگر با نسخهٔ ابری جایگزین می‌شود. '+(snapshot.finance?'اطلاعات مالی هم جایگزین می‌شود. ':'اطلاعات مالی این دستگاه تغییر نمی‌کند. ')+(snapshot.media?'عکس‌ها و فایل‌های صوتی دریافت می‌شوند. ':'')+'برای فعال‌سازی دوبارهٔ ذخیرهٔ خودکار، بعد از دریافت تنظیمات را انتخاب کن.';
+        confirm('دریافت از ابر',text,async()=>{
+          const doc=await current(accountId,revision);PlannerWorkspace.validate(doc);
+          if(doc.mediaIncluded)await PlannerMedia.download(client,accountId,doc);
+          await assertSession(accountId);remember(null);PlannerWorkspace.restore(doc);location.reload();
+        });
+      }
+      if(cmd==='delete')confirm('حذف نسخهٔ ابری','نسخهٔ فعلی و پیوست‌های ابری آن برای همیشه حذف می‌شوند. داده‌های دستگاه و بخش دوستان باقی می‌مانند.',async()=>{
+        const previous=await current(accountId,revision);
+        await rpc(accountId,'delete',revision);remember(null);showHead({revision:null});status('ready','حساب متصل است');
+        await PlannerMedia.cleanup(client,accountId,previous);return 'نسخهٔ ابری حذف شد.';
       });
     };
-    run(async()=>{await connect();if(box.open)await account();});
+    run(async()=>{
+      if(!await connect())throw Error(missing);
+      return account();
+    });
   }
-  window.Cloud={open};
+  window.Cloud={open,social,changed,status:()=>badge};
+  if(location.protocol!=='file:')connect().catch(()=>status('error','بررسی اتصال'));
 })();

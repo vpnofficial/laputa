@@ -28,7 +28,7 @@
   }
   let state = read(), interval = null, audio = null, bell = null, notice = null, dialog = null;
   function save() {
-    try { localStorage.setItem(key, JSON.stringify(state)); } catch {}
+    try { localStorage.setItem(key, JSON.stringify(state)); window.Cloud?.changed(); } catch {}
   }
   const running = () => state.started !== null;
   const stopwatch = () => state.mode === 'watch';

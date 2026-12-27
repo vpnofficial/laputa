@@ -38,7 +38,7 @@ let db;
 try { db = JSON.parse(localStorage.getItem(storeKey)); } catch {}
 let stored = true;
 function save(){
-  try { localStorage.setItem(storeKey,JSON.stringify(db)); stored=true; }
+  try { localStorage.setItem(storeKey,JSON.stringify(db)); stored=true; window.Cloud?.changed(); }
   catch {stored=false;}
 }
 if(!db){db=initialData();save();}

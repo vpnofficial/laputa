@@ -52,7 +52,7 @@
   }
   let notes = [], saved = true, active = null, requestId = null;
   function save() {
-    try { localStorage.setItem(KEY,JSON.stringify(notes)); saved = true; }
+    try { localStorage.setItem(KEY,JSON.stringify(notes)); saved = true; window.Cloud?.changed(); }
     catch { saved = false; }
   }
   function read() {
@@ -117,7 +117,7 @@
     return imageDB.then(db=> new Promise((resolve,reject)=>{
       const tx = db.transaction('files',operation==='get'?'readonly':'readwrite');
       const files = tx.objectStore('files');
-      const req = operation==='put' ? files.put(blob,id) : files[operation](id);
+      const req = operation==='put' || operation==='add' ? files[operation](blob,id) : files[operation](id);
       tx.oncomplete = () => resolve(req.result);
       tx.onabort = tx.onerror = () => reject(tx.error);
     }));
@@ -528,5 +528,5 @@
     if(e.key!==KEY || !e.newValue || !saved)return;
     const id=active?.id;read();if(active?.root.isConnected)active.show(id,false);
   });
-  window.Notes={renderPage,renderWidget,open,list};
+  window.Notes={renderPage,renderWidget,open,list,photos};
 })();

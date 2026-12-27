@@ -6,6 +6,23 @@ const path=require('node:path');
 const os=require('node:os');
 const fs=require('node:fs');
 
+test('Pages publishes only the intended browser configuration and matching SDK',()=>{
+  const pagesConfig=require('../supabase/pages.cjs');
+  const env={NEXT_PUBLIC_SUPABASE_URL:'https://work.supabase.co/',NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test',SUPABASE_SERVICE_ROLE_KEY:'never-copy'};
+  const site='https://vpnofficial.github.io/laputa/';
+  assert.deepEqual(pagesConfig(env),{site,url:'https://work.supabase.co',publishable:'sb_publishable_test'});
+  for(const key of ['','sb_secret_test','eyJ.test.test','sb_publishable_test\nother']){
+    assert.throws(()=>pagesConfig({...env,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:key}));
+  }
+  assert.throws(()=>pagesConfig({...env,NEXT_PUBLIC_SUPABASE_URL:'https://work.supabase.co.example.org/'}));
+  const config=require('../supabase/public.json');
+  assert.deepEqual(Object.keys(config).sort(),['publishable','site','url']);
+  assert.equal(config.site,site);
+  pagesConfig({NEXT_PUBLIC_SUPABASE_URL:config.url,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:config.publishable});
+  const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8').replaceAll('\r\n','\n');
+  assert(read('vendor/supabase.js')===read('node_modules/@supabase/supabase-js/dist/umd/supabase.js'),'Run npm run build:pages after updating the SDK');
+});
+
 test('Static output contains only client assets and validated browser configuration',t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'planner-build-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));

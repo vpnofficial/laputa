@@ -8,10 +8,12 @@
     "start": "node server.js",
     "dev": "node server.js",
     "build": "node build.js",
+    "build:pages": "node supabase/pages.cjs",
     "db:bundle": "node supabase/bundle.cjs",
     "test": "node --test --test-concurrency=2 tests/*.test.cjs",
     "test:cloud": "node tests/cloud.cjs",
-    "test:all": "npm test && npm run test:site && npm run test:cloud",
+    "test:pages": "node tests/pages.cjs",
+    "test:all": "npm test && npm run test:site && npm run test:cloud && npm run test:pages",
     "test:site": "node build.js && node tests/site.cjs"
   },
   "dependencies": {

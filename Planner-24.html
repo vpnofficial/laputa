@@ -4749,7 +4749,8 @@ const safeColor = value => colors.includes(value) ? value : colors[0];
   const prefsKey='planner24.sync.v1';
   const setup='برای آماده‌سازی دیتابیس، فایل supabase/setup.sql را در SQL Editor پروژه اجرا کن.';
   const conflict='نسخهٔ ابری تغییر کرده. قبل از ادامه، نسخهٔ جدید را بررسی کن.';
-  const missing='نشانی پروژه و کلید عمومی Supabase را در تنظیمات سایت وارد کن.';
+  const pages=location.hostname.endsWith('.github.io')&&!window.PLANNER_PUBLIC;
+  const missing=pages?'تنظیمات اتصال در این نسخهٔ GitHub Pages پیدا نشد. مدیر سایت باید خروجی npm run build:pages را منتشر کند.':'نشانی پروژه و کلید عمومی Supabase در تنظیمات سرور یا خروجی سایت موجود نیست.';
   let client,config,connecting,identity,dialog,job,timer,liveView,pendingRecovery=false;
   let badge={text:'ذخیره روی دستگاه',state:'local'};
   function status(state,text){
@@ -4759,7 +4760,11 @@ const safeColor = value => colors.includes(value) ? value : colors[0];
   function describe(err){
     if(err?.message==='planner_conflict')return conflict;
     if(err?.message==='planner_account_changed')return 'حساب فعال تغییر کرده. دوباره وارد شو.';
-    if(['PGRST202','PGRST205','42P01','42883','42501'].includes(err?.code))return setup;
+    if(['PGRST202','PGRST205','42P01','42883'].includes(err?.code))return setup;
+    if(err?.code==='42501')return 'اجازهٔ دسترسی به این بخش را نداری. دوباره وارد شو و در صورت تکرار، دسترسی حساب را بررسی کن.';
+    if(/invalid api key/i.test(err?.message))return 'کلید عمومی Supabase برای این پروژه معتبر نیست.';
+    if(err?.code==='signup_disabled')return 'ثبت‌نام در این پروژه غیرفعال است.';
+    if(err?.code==='over_email_send_rate_limit')return 'تعداد ایمیل‌های درخواستی زیاد است. کمی بعد دوباره تلاش کن.';
     if(err?.code==='23505')return 'این شناسه قبلاً استفاده شده است.';
     if(err?.code==='email_not_confirmed')return 'ابتدا ایمیلت را تأیید کن.';
     if(err?.code==='invalid_credentials')return 'ایمیل یا رمز عبور درست نیست.';
@@ -4789,7 +4794,7 @@ const safeColor = value => colors.includes(value) ? value : colors[0];
       dialog?.close();
     }
     const p=prefs();
-    if(!identity)status('local','ذخیره روی دستگاه');
+    if(!identity)status('local','ورود یا ثبت‌نام');
     else if(p){status('busy','بررسی تغییرات…');setTimeout(check,0);}
     else status('ready','حساب متصل است');
     document.dispatchEvent(new Event('planner:account'));
@@ -4799,19 +4804,24 @@ const safeColor = value => colors.includes(value) ? value : colors[0];
     if(location.protocol==='file:')return null;
     if(connecting)return connecting;
     connecting=(async()=>{
-      if(!config){
-        config=window.PLANNER_PUBLIC;
-        if(!config){
-          const response=await fetch('/api/cloud/config',{cache:'no-store',signal:AbortSignal.timeout(9000)});
-          if(!response.ok)throw Error(missing);
-          config=await response.json();
-        }
+      // GitHub Pages serves the source tree under /<project>/ without server.js.
+      let settings=window.PLANNER_PUBLIC;
+      if(!settings){
+        const response=await fetch(pages?'supabase/public.json':'/api/cloud/config',{cache:'no-store',signal:AbortSignal.timeout(9000)});
+        if(!response.ok)throw Error(missing);
+        settings=await response.json().catch(()=>{throw Error(missing);});
+        if(pages && settings?.site!==new URL('.',location.href).href)throw Error(missing);
       }
-      const {url,publishable}=config;
-      if(!url||!publishable)return null;
+      const {url,publishable}=settings||{};
+      if(!url||!publishable){
+        if(pages)throw Error(missing);
+        return null;
+      }
+      config=settings;
+      if(pages)window.PLANNER_PUBLIC=settings;
       if(!window.supabase)await new Promise((resolve,reject)=>{
         const script=document.createElement('script');
-        script.src=window.PLANNER_PUBLIC?'vendor/supabase.js':'/vendor/supabase.js';
+        script.src='vendor/supabase.js';
         script.onload=resolve;script.onerror=()=>reject(Error('کتابخانهٔ Supabase بارگذاری نشد. نصب بسته‌ها را بررسی کن.'));
         document.head.append(script);
       });
@@ -4947,7 +4957,7 @@ const safeColor = value => colors.includes(value) ? value : colors[0];
       const intro=reset?'لینک تغییر رمز به ایمیلت فرستاده می‌شود.':recover?'رمز جدید حساب را وارد کن.':forFriends?'برای پیداکردن دوستان و پیوستن به اتاق‌ها وارد شو.':'کارها، یادداشت‌ها و برنامه‌هایت را روی دستگاه‌های دیگر هم داشته باش.';
       body.innerHTML=`<div class="cl-intro">${icon('cloud',23)}<span>${intro}</span></div>
         ${recover?'':'<label class="field">ایمیل<input name="email" type="email" dir="ltr" autocomplete="email" placeholder="name@example.com" required></label>'}
-        ${reset?'':`<label class="field">${recover?'رمز جدید':'رمز عبور'}<input name="password" type="password" dir="ltr" minlength="8" required autocomplete="${signup||recover?'new-password':'current-password'}" placeholder="حداقل ۸ نویسه"></label>`}
+        ${reset?'':`<label class="field">${recover?'رمز جدید':'رمز عبور'}<input name="password" type="password" dir="ltr" required ${signup||recover?'minlength="8" placeholder="حداقل ۸ نویسه" autocomplete="new-password"':'autocomplete="current-password"'}></label>`}
         <div class="cl-actions">${submit(signup?'ساخت حساب':reset?'ارسال لینک':recover?'ثبت رمز':'ورود')}
         ${recover?'':act('switch',mode==='login'?'ساخت حساب':'ورود به حساب','user-round','plain')}</div>
         ${mode==='login'?act('reset','رمزم را فراموش کردم','mail','plain cl-recover'):''}`;
@@ -5029,6 +5039,7 @@ const safeColor = value => colors.includes(value) ? value : colors[0];
     body.onclick=e=>{
       const cmd=e.target.closest('[data-cloud]')?.dataset.cloud;if(!cmd||busy)return;
       message.textContent='';
+      if(cmd==='retry')return run(start);
       if(cmd==='switch')return auth(mode==='login'?'signup':'login');
       if(cmd==='reset')return auth('reset');
       if(cmd==='refresh')return run(refresh);
@@ -5074,10 +5085,12 @@ const safeColor = value => colors.includes(value) ? value : colors[0];
         await PlannerMedia.cleanup(client,accountId,previous);return 'نسخهٔ ابری حذف شد.';
       });
     };
-    run(async()=>{
-      if(!await connect())throw Error(missing);
+    async function start(){
+      try{if(!await connect())throw Error(missing);}
+      catch(error){body.innerHTML=act('retry','تلاش دوباره','refresh-cw');throw error;}
       return account();
-    });
+    }
+    run(start);
   }
   window.Cloud={open,social,changed,status:()=>badge};
   if(location.protocol!=='file:')connect().catch(()=>status('error','بررسی اتصال'));

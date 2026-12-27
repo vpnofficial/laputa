@@ -174,9 +174,11 @@
   }
   function sidebar() {
     if (stopwatch()) {
+      const stamp=ms=>format(ms,true)+'.'+Math.floor((ms%1000)/100);
       return `<section class="ft-card ft-info"><h3>${icon('flag')} دورها</h3>
+        ${state.laps.length?'<div class="ft-lap-head"><span>دور</span><span>مدت دور</span><span>زمان کل</span></div>':''}
         <div class="ft-list">${state.laps.length ? state.laps.map((time, i) =>
-          `<div class="ft-row"><span>دور ${fa(state.laps.length - i)}</span><b dir="ltr">${format(time, true)}.${Math.floor((time % 1000) / 100)}</b></div>`
+          `<div class="ft-row ft-lap"><span>${fa(state.laps.length - i)}</span><b dir="ltr">${stamp(time-(state.laps[i+1]||0))}</b><span dir="ltr">${stamp(time)}</span></div>`
         ).join('') : '<p>پس از شروع کرنومتر، با دکمهٔ پرچم زمان هر دور را ثبت کن.</p>'}</div></section>`;
     }
     if (state.mode === 'timer') {
@@ -200,6 +202,8 @@
   }
   function draw(root, full) {
     if (!full) { root.innerHTML = face(false); return; }
+    const finish = running() && !stopwatch() ? new Date(state.started+state.duration-state.elapsed) : null;
+    const timeLimit = state.mode==='timer' ? 35999000 : ({focus:180,short:60,long:120}[state.mode]||0)*60000;
     const tabs = Object.entries(modes).map(([id, labels]) =>
       `<button type="button" data-ft="mode" data-mode="${id}" aria-pressed="${id === state.mode}">${labels[0]}</button>`
     ).join('');
@@ -209,6 +213,8 @@
         ${action('settings', 'تنظیمات زمان‌سنج', 'settings-2')}
       </div>
       ${face(true)}
+      ${finish?`<div class="ft-finish" role="status"><span>${icon('clock-3',16)}پایان ${day(finish)===day(Date.now())?'':'فردا '}ساعت <bdi dir="ltr">${finish.toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}</bdi></span>
+        ${[1,5].filter(n=>state.duration+n*60000<=timeLimit).map(n=>`<button type="button" class="ft-btn" data-ft="extend" data-min="${n}" aria-label="افزودن ${fa(n)} دقیقه به زمان فعلی">${icon('plus',14)}${fa(n)} دقیقه</button>`).join('')}</div>`:''}
       ${state.mode === 'timer' ? '<button class="ft-text" type="button" data-ft="custom">تغییر زمان</button>' : ''}
       ${['focus','short','long'].includes(state.mode) ? '<p class="ft-hint">بعد از هر چهار جلسهٔ تمرکز، نوبت استراحت بلنده.</p>' : ''}
     </section>
@@ -231,6 +237,13 @@
           else { reset(); commit(); }
           break;
         case 'lap': lap(); break;
+        case 'extend': {
+          if (!running() || stopwatch()) break;
+          if (elapsed() >= state.duration) { tick(); break; }
+          state.duration += Number(data.min) * 60000;
+          commit();
+          break;
+        }
         case 'mode':
           if (data.mode !== state.mode) changeClock('با تغییر حالت، زمان فعلی از اول شروع می‌شه.', 'تغییر حالت', () => reset(data.mode));
           break;

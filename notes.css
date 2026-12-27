@@ -57,6 +57,10 @@
 .nt-search {min-height:40px;padding:0 12px;background:var(--nt-soft);color:var(--nt-faint);border-radius:12px;border:1px solid transparent}
 .nt-app .nt-search input {color:var(--nt-ink);font-size:13px;width:100%;outline:0}
 .nt-search:focus-within {border-color:var(--nt-brand)}
+.nt-filters {display:flex;align-items:stretch;gap:2px;padding:3px;border-radius:12px;background:var(--nt-soft);margin-block:-5px;flex-wrap:wrap}
+.nt-app .nt-filters button {flex:1 0 auto;padding:4px 6px;min-height:32px;justify-content:center;border-radius:9px;font-size:12px;color:var(--nt-faint);font-weight:550}
+.nt-app .nt-filters button:hover {color:var(--nt-brand)}
+.nt-app .nt-filters button[aria-pressed=true] {background:var(--nt-paper);color:var(--nt-brand);box-shadow:0 1px 4px #142b3712}
 .nt-app :is(input,textarea)::placeholder {color:var(--nt-faint);opacity:.88}
 .nt-cards {display:flex;flex-direction:column;gap:8px;flex:1;overflow:auto;min-height:0;padding:2px 2px 6px;overscroll-behavior:contain}
 .nt-app .nt-card {width:100%;display:flex;flex-direction:column;align-items:stretch;text-align:right;gap:7px;border-radius:14px;border:1px solid var(--nt-line);padding:12px 13px;flex:none}

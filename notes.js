@@ -203,6 +203,9 @@
       <aside class="nt-list">
         <div class="nt-list-head"><h2>دفتر من <small class="nt-count"></small></h2>${btn('new','plus','یادداشت جدید','nt-main')}</div>
         <label class="nt-search">${svg('search',17)}<input type="search" placeholder="جستجوی یادداشت‌ها" aria-label="جستجوی یادداشت‌ها"></label>
+        <div class="nt-filters" role="group" aria-label="نمایش یادداشت‌ها">
+          ${[['all','همه'],['pinned','سنجاق‌شده'],['media','با پیوست']].map(([id,label])=>`<button type="button" data-nt="filter" data-id="${id}">${label}</button>`).join('')}
+        </div>
         <div class="nt-cards"></div>
       </aside>
       <section class="nt-editor">
@@ -241,7 +244,7 @@
     const find=sel=>$(root,sel), control=cmd=>find('[data-nt="'+cmd+'"]');
     const area=find('.nt-text'), heading=find('.nt-title'), cards=find('.nt-cards'), sheet=find('.nt-paper'),
       attachments=find('.nt-media'), query=find('.nt-search input'), choice=find('.nt-choice'), highlighters=find('.nt-marks');
-    let note, range, marker=0, infoTimeout, disposed=false, images=[];
+    let note, range, marker=0, infoTimeout, disposed=false, images=[], filter='all';
     function inform(msg) {
       const el=find('.nt-notice');el.textContent=msg;el.hidden=false;
       clearTimeout(infoTimeout);infoTimeout=setTimeout(()=>el.hidden=true,4000);
@@ -264,13 +267,16 @@
     }
     function drawList() {
       const q=normal(query.value);
-      const rows=sorted().filter(x=>normal(x.title+' '+x.body+' '+x.media.map(m=>m.label||m.url).join(' ')).includes(q));
-      find('.nt-count').textContent=fa(notes.length);
+      const rows=sorted().filter(x=>(filter==='all' || (filter==='pinned' ? x.pinned : x.media.length)) &&
+        (!q || normal(x.title+' '+x.body+' '+x.media.map(m=>(m.label||'')+' '+(m.url||'')).join(' ')).includes(q)));
+      find('.nt-filters').hidden=!notes.length;
+      root.querySelectorAll('[data-nt="filter"]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===filter));
+      find('.nt-count').textContent=q || filter!=='all' ? fa(rows.length)+' از '+fa(notes.length) : fa(notes.length);
       cards.innerHTML=rows.map(n=>`<button type="button" class="nt-card" data-id="${enc(n.id)}" data-nt="open" aria-current="${n.id===note.id}" style="--nt-accent:${n.color}">
         <span><i></i><strong>${enc(title(n))}</strong>${n.pinned?svg('pin',15):''}</span>
         <small>${enc(n.body.slice(0,150)||n.media[0]?.label||'یادداشت خالی')}</small>
         <span><time>${displayDate(n.changed)}</time>${n.media.length?`<em>${svg('attach',13)}${fa(n.media.length)}</em>`:''}</span></button>`).join('') ||
-        (q?`<div class="nt-empty">${svg('search',26)}<span>یادداشتی پیدا نشد.</span></div>`:`<div class="nt-empty"><div>${svg('notebook-pen',31)}</div><b>اولین یادداشتت رو بنویس</b><span>هر چیزی که می‌نویسی، اینجا ذخیره می‌شه.</span>${btn('new','plus','یادداشت جدید','nt-action',true)}</div>`);
+        (q || filter!=='all'?`<div class="nt-empty">${svg('search',26)}<span>${q?'یادداشتی پیدا نشد.':filter==='pinned'?'هنوز یادداشتی سنجاق نکردی.':'یادداشت پیوست‌دار نداری.'}</span>${btn('clear','x','نمایش همه','nt-action',true)}</div>`:`<div class="nt-empty"><div>${svg('notebook-pen',31)}</div><b>اولین یادداشتت رو بنویس</b><span>هر چیزی که می‌نویسی، اینجا ذخیره می‌شه.</span>${btn('new','plus','یادداشت جدید','nt-action',true)}</div>`);
     }
     function commit() {
       if (!notes.includes(note)) notes.push(note);
@@ -338,8 +344,9 @@
         card.append(caption);attachments.append(card);
       });
     }
-    function show(id, focus=true) {
-      query.value='';note=notes.find(x=>x.id===id)||normalize();range=null;
+    function show(id, focus=true, keepFilters=false) {
+      if(!keepFilters){query.value='';filter='all';}
+      note=notes.find(x=>x.id===id)||normalize();range=null;
       root.classList.remove('nt-show-list');
       choice.hidden=highlighters.hidden=true;
       heading.value=note.title;fillBody(area,note);sheet.scrollTop=0;
@@ -453,7 +460,9 @@
       if(!cmd)return;
       if(formatting.includes(cmd)){command(cmd);return;}
       switch(cmd) {
-        case 'open':show(id,false);break;
+        case 'open':show(id,false,true);break;
+        case 'filter':filter=id;drawList();cards.scrollTop=0;break;
+        case 'clear':filter='all';query.value='';drawList();query.focus();break;
         case 'new':show(null);break;
         case 'back':root.classList.add('nt-show-list');break;
         case 'paper':choice.hidden=!choice.hidden;break;

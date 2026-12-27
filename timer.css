@@ -101,6 +101,15 @@
 .ft-main .ft-label { font-size: 16px; }
 .ft-main .ft-controls .ft-btn { min-height: 49px; min-width: 49px; }
 .ft-main .ft-btn.ft-play { min-width: 166px; }
+.ft-finish,.ft-finish span { display:flex; align-items:center; justify-content:center; gap:6px; flex-wrap:wrap; color:var(--ft-muted); font-size:13px; }
+.ft-finish { margin:0 auto 14px; }
+.ft-finish span { padding-inline:6px; }
+.ft-finish bdi { color:var(--ft-ink); font-weight:700; }
+.ft-finish .ft-btn { min-height:34px; border-radius:11px; padding-inline:10px; font-size:12px; color:var(--ft-accent); gap:4px; }
+.ft-info .ft-lap,.ft-lap-head { display:grid; grid-template-columns:1fr 2fr 2fr; text-align:center; gap:4px; font-variant-numeric:tabular-nums; font-size:12px; }
+.ft-lap-head { color:var(--ft-muted); border-bottom:1px solid var(--ft-line); margin:16px 0 0; padding-bottom:8px; }
+.ft-lap-head+.ft-list { margin-top:0; }
+.ft-lap>* { overflow-wrap:anywhere; }
 .ft-hint, .ft-info p, .ft-modal p { font-size: 13px; color: var(--ft-muted); line-height: 1.95; margin: 14px 0 3px; }
 .ft-text { color: var(--ft-accent); font-size: 14px; }
 .ft-aside { display: flex; flex-direction: column; gap: 20px; }

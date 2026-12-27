@@ -100,6 +100,28 @@
     const {data,error}=await client.auth.getSession();
     if(error||!id||data.session?.user?.id!==id||identity?.id!==id)throw Error('planner_account_changed');
   }
+  // The welcome screen and the in-app account panel share one Auth client.
+  async function authenticate(mode,{email,password}){
+    if(!await connect())throw Error(missing);
+    const redirect=location.origin+location.pathname;
+    if(mode==='reset'){
+      const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:redirect});
+      if(error)throw error;
+      return 'اگر حسابی با این ایمیل وجود داشته باشد، لینک تغییر رمز ارسال می‌شود.';
+    }
+    if(mode==='recover'){
+      const {error}=await client.auth.updateUser({password});if(error)throw error;
+      pendingRecovery=false;return 'رمز جدید ثبت شد.';
+    }
+    if(!['signup','login'].includes(mode))throw Error('درخواست ورود معتبر نیست.');
+    const {data,error}=mode==='signup'?
+      await client.auth.signUp({email,password,options:{emailRedirectTo:redirect}}):
+      await client.auth.signInWithPassword({email,password});
+    if(error)throw error;
+    if(!data.session)return 'لینک تأیید ایمیل را باز کن و دوباره وارد شو.';
+    setIdentity(data.session.user);
+    return '';
+  }
   async function signOut(){
     if(job)throw Error('تا پایان ذخیره‌سازی صبر کن.');
     const {error}=await client.auth.signOut({scope:'local'});if(error)throw error;
@@ -277,19 +299,10 @@
       e.preventDefault();const fields=Object.fromEntries(new FormData(form));
       run(async()=>{
         if(mode==='profile')return friends(fields);
-        if(mode==='reset'){
-          const {error}=await client.auth.resetPasswordForEmail(fields.email,{redirectTo:location.origin+location.pathname});if(error)throw error;
-          auth();return 'اگر حسابی با این ایمیل وجود داشته باشد، لینک تغییر رمز ارسال می‌شود.';
-        }
-        if(mode==='recover'){
-          const {error}=await client.auth.updateUser({password:fields.password});if(error)throw error;
-          pendingRecovery=false;await account();return 'رمز جدید ثبت شد.';
-        }
-        if(!['signup','login'].includes(mode))return;
-        const {data,error}=mode==='signup'?await client.auth.signUp({...fields,options:{emailRedirectTo:location.origin+location.pathname}}):await client.auth.signInWithPassword(fields);
-        if(error)throw error;
-        if(!data.session){auth();return 'لینک تأیید ایمیل را باز کن و دوباره وارد شو.';}
-        setIdentity(data.session.user);return account();
+        const message=await authenticate(mode,fields);
+        if(mode==='recover'||!message)await account();
+        else auth();
+        return message;
       });
     };
     body.onclick=e=>{
@@ -348,6 +361,12 @@
     }
     run(start);
   }
-  window.Cloud={open,social,changed,status:()=>badge};
+  window.Cloud={open,social,changed,status:()=>badge,
+    connected:()=>!!identity, available:async()=>!!await connect(),
+    login:async(mode,fields)=>{
+      if(!['login','signup','reset'].includes(mode))throw Error('فرم معتبر نیست.');
+      try{return await authenticate(mode,fields);}catch(error){throw Error(describe(error));}
+    }
+  };
   if(location.protocol!=='file:')connect().catch(()=>status('error','بررسی اتصال'));
 })();

@@ -1,6 +1,14 @@
 /* Friends and shared workspaces */
 .sc-root{font-size:14px;line-height:1.85;overflow-wrap:anywhere;--sc-accent:color-mix(in srgb,var(--primary) 14%,var(--surface))}
 .sc-root [hidden],.sc-status:empty{display:none}
+.sc-profile [data-sc=copy-id]{display:flex;align-items:center;gap:6px;min-height:28px;max-width:100%;color:var(--primary)}
+.sc-profile [data-sc=copy-id] bdi{overflow-wrap:anywhere;text-align:start}
+.sc-profile [data-sc=copy-id]:hover bdi{color:var(--primary);text-decoration:underline}
+.sc-task-filter{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.sc-task-filter button{justify-content:center;color:var(--secondary);border-radius:10px;font-size:13px;padding:6px 12px;min-height:34px;font-weight:600}
+.sc-task-filter button:hover{background:var(--soft)}
+.sc-task-filter button[aria-pressed=true]{color:var(--primary);background:var(--active)}
+.sc-task-filter button:disabled{opacity:.65}
 .sc-root small,.sc-root time,.sc-root p,.sc-empty span,.sc-person bdi{color:var(--muted);font-size:13px}
 .sc-root p{color:var(--secondary);line-height:2.1}
 .sc-root small{display:block}

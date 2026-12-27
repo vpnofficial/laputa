@@ -108,6 +108,9 @@
 .pc-dialog .pc-head { margin-bottom: 8px; }
 .pc-dialog .pc-labels { margin-bottom: 8px; padding-bottom: 9px; }
 .pc-dialog .pc-day { height: clamp(35px, 11.5cqi, 41px); }
+.pc-quick { display:flex; flex-wrap:wrap; gap:6px; border-top:1px solid var(--pc-line); margin-top:14px; padding-top:12px; }
+.pc-quick button { flex:1 0 auto; min-height:36px; padding:4px 10px; border-radius:11px; background:var(--pc-tint); color:var(--pc-brand); font:inherit; font-size:12px; font-weight:650; justify-content:center; }
+.pc-quick button:hover { background:var(--pc-brand); color:var(--pc-on-brand); }
 @container (max-width: 470px) {
   .pc-short { display: inline; }
   .pc-long { display: none; }

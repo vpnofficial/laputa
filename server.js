@@ -17,7 +17,7 @@ async function verifySupabase(token){
  return (await res.json()).id;
 }
 const social=require('./collaboration.cjs').createHandler(undefined,cloudEnabled?verifySupabase:undefined);
-const types = {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8'};
+const types = {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8','.webm':'video/webm','.webp':'image/webp','.png':'image/png'};
 const port = Number(process.env.PORT || 4124);
 const site = http.createServer((req,res)=>{
  const url = req.url.split('?')[0];
@@ -37,7 +37,7 @@ const site = http.createServer((req,res)=>{
    res.end(JSON.stringify({clientId:process.env.GOOGLE_CLIENT_ID||''}));return;
  }
  const file = url==='/' ? 'index.html' : url.slice(1);
- if(!/^(?:index\.html|(?:app|calendar|mindmap|style|data|timer|social|finance|notes|workspace|projects|ambience|schedule|cloud|media-sync|workspace-sync)\.(?:js|css)|assets\/[\w-]+\.(?:js|woff2|svg|txt))$/.test(file)){
+ if(!/^(?:index\.html|(?:laputa|app|calendar|mindmap|style|data|timer|social|finance|notes|workspace|projects|ambience|schedule|cloud|media-sync|workspace-sync)\.(?:js|css)|assets\/[\w-]+\.(?:js|woff2|svg|webm|webp|png|txt))$/.test(file)){
    res.writeHead(404).end(); return;
  }
  fs.readFile(path.join(__dirname,file),(error,data)=>{

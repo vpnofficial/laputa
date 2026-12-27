@@ -12,7 +12,7 @@ function source(filename) {
 }
 const asset = filename => {
   files.add(filename);
-  const mime = filename.endsWith('.woff2') ? 'font/woff2' : 'image/svg+xml';
+  const mime = {woff2:'font/woff2',svg:'image/svg+xml',webm:'video/webm',webp:'image/webp',png:'image/png'}[path.extname(filename).slice(1)];
   return 'data:' + mime + ';base64,' + fs.readFileSync(path.join(__dirname,filename)).toString('base64');
 };
 const scripts = [];
@@ -25,10 +25,12 @@ let html = index.replace(/<script src="([^"]+)" defer><\/script>/g,(_,file)=>{
   styles.push(source(file));
   return '';
 });
+// Remove the blank rows left by the external script and stylesheet tags.
+html = html.replace(/\n(?:[ \t]*\r?\n)+/g,'\n');
 const licenses = ['assets/OFL.txt','assets/lucide-license.txt'].map(read).join('\n');
 html = html.replace('</head>',()=>'<style>\n'+styles.join('\n')+'\n</style>\n</head>')
   .replace('</body>',()=>scripts.map(source=>'<script>\n'+source+'\n</script>').join('\n')+'\n<!--\n'+licenses+'\n-->\n</body>')
-  .replace(/assets\/[\w-]+\.(?:woff2|svg)/g,asset);
+  .replace(/assets\/[\w-]+\.(?:woff2|svg|webm|webp|png)/g,asset);
 fs.writeFileSync(path.join(__dirname,'Planner-24.html'),html);
 
 // The offline copy never receives environment values. Only the static site uses

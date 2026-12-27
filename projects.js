@@ -10,6 +10,9 @@
   const fmtDay = new Intl.DateTimeFormat('fa-IR-u-ca-persian',{day:'numeric',month:'short'});
   const shortDate = date => fmtDay.format(localDate(date));
   let activeId;
+  let filteredProject, search='', scope='all';
+  const scopes={all:'همهٔ کارها',open:'کارهای باز',high:'اولویت زیاد',late:'مهلت گذشته'};
+  const normalize=s=>s.toLowerCase().replace(/[‌\s]/g,'').replace(/ي/g,'ی').replace(/ك/g,'ک');
   function select(id) { activeId=id; }
 
   function setStage(task, stage) {
@@ -214,7 +217,29 @@
     activeId=p?.id;
     const items=p?db.tasks.filter(t=>t.projectId===p.id):[];
     host.classList.add('pj-app');
-    host.innerHTML=p?projectHeader(p,items)+`<div class="pj-board">${Object.keys(stages).map(id=>column(id,items)).join('')}</div>`:emptyState();
+    if(filteredProject!==p){filteredProject=p;search='';scope='all';}
+    host.innerHTML=p?projectHeader(p,items)+`
+      <div class="pj-filters" ${items.length?'':'hidden'}>
+        <label>${icon('search',17)}<input type="search" value="${esc(search)}" aria-label="جستجو در کارها و زیرکارها" placeholder="جستجو در کارها و زیرکارها"></label>
+        <select data-pj="scope" aria-label="فیلتر کارهای پروژه">${options(scopes,scope)}</select>
+        <output aria-live="polite"></output>${action('clear','x','پاک کردن فیلترها','icon-btn soft-btn')}
+      </div><div class="pj-board"></div>`:emptyState();
+    function drawBoard(){
+      const q=normalize(search), now=today();
+      const rows=items.filter(task=>{
+        if(scope==='open' && stageOf(task)==='done')return false;
+        if(scope==='high' && task.priority!=='high')return false;
+        if(scope==='late' && (stageOf(task)==='done'||!task.due||task.due>=now))return false;
+        return !q || normalize([task.title,task.details,...subtasks(task).map(s=>s.title)].join(' ')).includes(q);
+      });
+      $('.pj-filters output',host).textContent=q || scope!=='all' ? fa(rows.length)+' از '+fa(items.length)+' کار' : '';
+      $('[data-pj=clear]',host).hidden=!search && scope==='all';
+      $('.pj-board',host).innerHTML=Object.keys(stages).map(id=>column(id,rows)).join('');
+    }
+    if(p){
+      $('.pj-filters input',host).oninput=e=>{search=e.target.value;drawBoard();};
+      drawBoard();
+    }
     const findTask=el=>items.find(t=>t.id===el.closest('[data-task]')?.dataset.task);
     host.onclick=e=>{
       const btn=e.target.closest('button[data-pj]');
@@ -224,6 +249,11 @@
         case 'new':projectForm();break;
         case 'edit':projectForm(p);break;
         case 'invite':invite(p,items);break;
+        case 'clear':{
+          const input=$('.pj-filters input',host);
+          search=input.value='';scope=$('[data-pj=scope]',host).value='all';
+          drawBoard();input.focus();break;
+        }
         case 'add':taskForm(null,false,{projectId:p.id,stage:btn.closest('[data-stage]').dataset.stage,date:today()});break;
         case 'task':taskForm(task);break;
         case 'toggle':change(()=>toggle(task));break;
@@ -232,6 +262,7 @@
     host.onchange=e=>{
       const el=e.target, t=findTask(el);
       if(el.dataset.pj==='project'){select(el.value);renderPage(host);}
+      if(el.dataset.pj==='scope'){scope=el.value;drawBoard();}
       if(el.dataset.pj==='stage'&&t)change(()=>setStage(t,el.value));
       if(el.dataset.pj==='subtask'&&t){
         t.subtasks[Number(el.dataset.index)].done=el.checked;

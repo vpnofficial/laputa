@@ -89,7 +89,9 @@
       let dest;
       if (Object.hasOwn(offsets, e.key)) dest = add(date, offsets[e.key]);
       else if (e.key === 'PageDown' || e.key === 'PageUp') {
-        const destinationMonth = e.key === 'PageUp' ? prev(first) : next(first);
+        const move = e.key === 'PageUp' ? prev : next;
+        let destinationMonth = start(date);
+        for (let i = 0; i < (e.shiftKey ? 12 : 1); i++) destinationMonth = move(destinationMonth);
         const lastDay = day(add(next(destinationMonth), -1));
         dest = add(destinationMonth, Math.min(day(date), lastDay) - 1);
       } else return;
@@ -115,10 +117,27 @@
       if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) dialog.close();
     });
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
-    render(dialog.querySelector('.pc-body'), selected, date => {
+    function choose(date) {
       dialog.close();
       onChange?.(date);
-    }, getDots);
+    }
+    render(dialog.querySelector('.pc-body'), selected, choose, getDots);
+    const quick = document.createElement('div');
+    quick.className = 'pc-quick';
+    const now = new Date();
+    for (const [offset, label] of [[1, 'فردا'], [7 - weekday(now), 'شنبهٔ بعد'], [7, 'یک هفته بعد']]) {
+      const target = add(now, offset);
+      const value = iso(target);
+      if (quick.querySelector('[data-date="' + value + '"]')) continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.date = value;
+      button.textContent = label;
+      button.title = fullLabel.format(target);
+      button.onclick = () => choose(value);
+      quick.append(button);
+    }
+    dialog.append(quick);
     document.body.append(dialog);
     dialog.showModal();
     dialog.querySelector('.pc-day[tabindex="0"]')?.focus({ preventScroll: true });

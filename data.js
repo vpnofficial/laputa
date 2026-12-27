@@ -14,10 +14,12 @@ function addDays(iso, n) {
 const weekdays = ['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'];
 const dayNo = iso => (localDate(iso).getDay()+1)%7;
 const week = iso => Array.from({length:7}, (_,i)=>addDays(iso,i-dayNo(iso)));
-const dateOptions = {calendar:'persian',year:'numeric',month:'long',day:'numeric'};
-const dateText = iso => localDate(iso).toLocaleDateString('fa-IR',dateOptions);
+// Reuse the Persian formatters across the weekly grid, habit cells and reports.
+const persianDate = new Intl.DateTimeFormat('fa-IR',{calendar:'persian',year:'numeric',month:'long',day:'numeric'});
+const persianDay = new Intl.DateTimeFormat('fa-IR',{calendar:'persian',day:'numeric'});
+const dateText = iso => persianDate.format(localDate(iso));
 const dateLong = iso => weekdays[dayNo(iso)] + '، ' + dateText(iso);
-const dateNumber = iso => localDate(iso).toLocaleDateString('fa-IR',{calendar:'persian', day:'numeric'});
+const dateNumber = iso => persianDay.format(localDate(iso));
 const createId = () => Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const colors = ['#94a4ff','#62d6ae','#ffac7d','#d69af7','#65c6fa','#ff889d','#f1ce6d','#9ad577'];
 const habitIcons = ['droplets','book-open','dumbbell','leaf','headphones','sunrise','footprints','heart','brain','coffee','laptop','moon','music','bike','pen-line','target'];
@@ -32,7 +34,7 @@ function initialData() {
     ['مرور برنامه هفته','20:30',1,true,-1],['یوگای عصرگاهی','17:15',2,true,-1],['تکمیل گزارش پروژه','12:00',0,true,-2],['تمرین مکالمه','19:00',3,false,-2],['مرور یادداشت‌ها','16:00',3,true,-3]
   ].map(([title,time,c,done,delta])=>({id:createId(),title,time,category:categories[c].id,date:addDays(day,delta),done,sample:true}));
   const habits = [['نوشیدن آب',4,0,[0,1,2,3,5,6]],['مطالعه روزانه',3,1,[0,2,3,4,6]],['ورزش',2,2,[1,2,4,5]],['مدیتیشن',1,3,[1,3,4,6]]].map(([title,c,i,offsets])=>({id:createId(),title,color:colors[c],icon:habitIcons[i],dates:offsets.map(delta=>addDays(day,-delta)),sample:true}));
-  return {theme:'dark',name:'محسن',categories,tasks,habits,notes:[],projects:[]};
+  return {theme:'light',name:'محسن',categories,tasks,habits,notes:[],projects:[]};
 }
 let db;
 try { db = JSON.parse(localStorage.getItem(storeKey)); } catch {}

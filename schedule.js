@@ -50,6 +50,7 @@
       <label>عنوان رویداد<input name="title" maxlength="140" value="${esc(original?.title)}" placeholder="مثلاً تمرین زبان" autofocus required autocomplete="off"></label>
       <div class="sch-date-row"><button type="button" class="sch-date" data-sch="date">${icon('calendar-days',17)}<span>${dateLong(selected)}</span></button><label class="sch-all"><input type="checkbox" name="allDay" ${original?.allDay?'checked':''}>تمام روز</label></div>
       <div class="sch-times"><label>شروع<input name="start" type="time" dir="ltr" required value="${time(start)}"></label><label>پایان<input name="end" type="time" dir="ltr" required value="${time(end%1440)}"></label></div>
+      <div class="sch-lengths" role="group" aria-label="مدت رویداد">${[15,30,45,60,90].map(n=>`<button type="button" data-minutes="${n}" aria-label="${duration(n)}">${fa(n)}</button>`).join('')}<span>دقیقه</span></div>
       <p class="sch-hint" aria-live="polite"></p>
       <fieldset><legend>رنگ رویداد</legend><div class="sch-swatches">${palette.map((c,i)=>`<label style="--sch:${c}"><input type="radio" name="color" value="${c}" aria-label="${labels[i]}" ${c===color(original?.color)?'checked':''}><i>${icon('check',16)}</i></label>`).join('')}</div></fieldset>
       <label>توضیحات<textarea name="details" rows="3" maxlength="4000" placeholder="نشانی، یادآوری یا جزئیات بیشتر">${esc(original?.details)}</textarea></label>
@@ -63,13 +64,25 @@
       const all=fields.allDay.checked;
       fields.start.disabled=fields.end.disabled=all;
       find('.sch-times').hidden=all;
+      find('.sch-lengths').hidden=all;
       const [a,b]=bounds();
+      for (const option of form.querySelectorAll('[data-minutes]')) {
+        const length=Number(option.dataset.minutes);
+        option.disabled=all || !Number.isFinite(a) || a+length>1440;
+        option.setAttribute('aria-pressed', !all && b-a===length);
+      }
       const conflicts=rows(selected).filter(r=>r.id!==original?.id && !r.allDay && a<r.end && b>r.start);
       const tip=find('.sch-hint');
       tip.textContent=all?'':!(b>a)?'زمان پایان باید بعد از شروع باشد.':duration(b-a)+(b===1440?' تا نیمه‌شب':'')+(conflicts.length?' · تداخل با '+fa(conflicts.length)+' رویداد':'');
       tip.classList.toggle('sch-warn',!all && (!(b>a)||conflicts.length>0));
     }
     form.oninput=hint;
+    find('.sch-lengths').onclick=e=>{
+      const option=e.target.closest('[data-minutes]');
+      if(!option || option.disabled)return;
+      fields.end.value=time((minute(fields.start.value)+Number(option.dataset.minutes))%1440);
+      hint();
+    };
     fields.start.onchange=()=>{
       const [a,b]=bounds();if(b<=a)fields.end.value=time(Math.min(a+60,1440)%1440);
       hint();
@@ -142,7 +155,7 @@
   function download(day,items) {
     const stamp=d=>d.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
     const clean=s=>String(s||'').replace(/\\/g,'\\\\').replace(/\r\n|\r|\n/g,'\\n').replace(/[;,]/g,'\\$&');
-    const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Planner24//Schedule//FA','CALSCALE:GREGORIAN'];
+    const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Laputa//Schedule//FA','CALSCALE:GREGORIAN'];
     for(const e of items){
       lines.push('BEGIN:VEVENT','UID:'+clean(e.id)+'@planner24.local','DTSTAMP:'+stamp(new Date()),'SUMMARY:'+clean(e.title),'DESCRIPTION:'+clean(e.details));
       if(e.allDay)lines.push('DTSTART;VALUE=DATE:'+day.replaceAll('-',''),'DTEND;VALUE=DATE:'+addDays(day,1).replaceAll('-',''));
@@ -161,7 +174,7 @@
       return out;
     }).join('\r\n')+'\r\n';
     const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([folded],{type:'text/calendar;charset=utf-8'}));
-    link.download='planner24-'+day+'.ics';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000);
+    link.download='laputa-'+day+'.ics';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000);
   }
 
   // Request access only after a click. Tokens are scoped to one transfer and never stored.

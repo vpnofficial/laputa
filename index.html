@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="fa" dir="rtl">
+<html lang="fa" dir="rtl" data-theme="light" data-stage="welcome">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#18233a">
-  <title>بیست و چهار | برنامه‌ریز روزانه</title>
+  <meta name="theme-color" content="#b8baf5">
+  <title>لاپوتا | Laputa</title>
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="timer.css">
@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="workspace.css">
   <link rel="stylesheet" href="schedule.css">
   <link rel="stylesheet" href="cloud.css">
+  <link rel="stylesheet" href="laputa.css">
   <script src="assets/icons.js" defer></script>
   <script src="data.js" defer></script>
   <script src="calendar.js" defer></script>
@@ -32,13 +33,24 @@
   <script src="media-sync.js" defer></script>
   <script src="workspace-sync.js" defer></script>
   <script src="cloud.js" defer></script>
+  <script src="laputa.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
-  <div class="shade" data-do="close-nav"></div>
-  <aside id="sidebar" aria-label="منوی اصلی"></aside>
-  <main id="page"></main>
-  <nav id="mobile-nav" aria-label="دسترسی سریع"></nav>
+  <div id="lp-sky" aria-hidden="true">
+    <video id="lp-film" muted loop playsinline preload="metadata" poster="assets/breeze.webp" src="assets/breeze.webm"></video>
+    <div class="lp-island"><img src="assets/garden.webp" alt="" draggable="false"></div>
+  </div>
+  <div class="lp-shell">
+    <div class="lp-frost"></div>
+    <section id="lp-welcome" aria-label="ورود به لاپوتا"></section>
+    <div id="lp-workspace" inert>
+      <div class="shade" data-do="close-nav"></div>
+      <aside id="sidebar" aria-label="منوی اصلی"></aside>
+      <main id="page" tabindex="-1"></main>
+      <nav id="mobile-nav" aria-label="دسترسی سریع"></nav>
+    </div>
+  </div>
   <div id="toast" role="status"></div>
   <noscript>برای کار با برنامه‌ریز، جاوااسکریپت مرورگر را فعال کنید.</noscript>
 </body>

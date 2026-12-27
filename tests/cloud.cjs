@@ -85,6 +85,8 @@ async function exercise(page,{workspace,social}){
     return workspace('read');
   };
 
+  await el('#lp-welcome [data-lp=guest]').click();
+  await el('html[data-stage=desk]').waitFor();
   // Populate each section through the app, exercising the real browser formats.
   await go('timer');
   await el('[data-ft=reset]').click();
@@ -192,6 +194,9 @@ async function exercise(page,{workspace,social}){
   await open();
   await dialog.locator('.cl-alert').waitFor();
   await control('out').click();
+  await el('#lp-login').waitFor();
+  await el('#lp-welcome [data-lp=guest]').click();
+  await el('html[data-stage=desk]').waitFor();
   await el('.cloud-account[data-state=local]').waitFor();
   assert.equal(await task(local).count(),1);
   console.log('Automatic saving and conflict protection passed');

@@ -22,7 +22,7 @@ async function exercise(browser,entry){
         const file=dst.pathname.slice(new URL(site).pathname.length)||'index.html';
         served.add(file);
         if(file==='supabase/public.json')return await route.fulfill({json:{site,url,publishable}});
-        assert.match(file,/^(?:index\.html|vendor\/supabase\.js|[\w-]+\.(?:js|css)|assets\/[\w-]+\.(?:js|svg|woff2))$/);
+        assert.match(file,/^(?:index\.html|vendor\/supabase\.js|[\w-]+\.(?:js|css)|assets\/[\w-]+\.(?:js|svg|woff2|webp|webm|png))$/);
         return await route.fulfill({path:path.join(root,file)});
       }
       assert.equal(dst.origin,url,'Unexpected non-Supabase request to '+dst.pathname);
@@ -33,7 +33,14 @@ async function exercise(browser,entry){
       assert.equal(req.method(),'POST');
       assert.equal(req.headers().apikey,publishable);
       const args=req.postDataJSON();
+      if(dst.pathname==='/auth/v1/signup'||dst.pathname==='/auth/v1/recover'){
+        assert.equal(args.email,user.email);
+        assert.equal(dst.searchParams.get('redirect_to'),site+entry);
+        served.add(dst.pathname.split('/').at(-1));
+        return await route.fulfill({headers,json:dst.pathname.endsWith('/signup')?user:{}});
+      }
       if(dst.pathname==='/auth/v1/token'){
+        if(args.password==='invalid')return await route.fulfill({headers,status:400,json:{code:'invalid_credentials',message:'Invalid login credentials'}});
         assert.equal(dst.searchParams.get('grant_type'),'password');
         assert.equal(args.email,user.email);
         return await route.fulfill({headers,json:{access_token:token,refresh_token:randomUUID(),token_type:'bearer',expires_in:3600,user}});
@@ -50,6 +57,39 @@ async function exercise(browser,entry){
     await page.goto(site+entry);
     const dialog=page.locator('.cl-dialog[open]');
     const go=name=>page.locator('#sidebar .side-links [data-route="'+name+'"]').click();
+    const form=page.locator('#lp-login');
+    await form.waitFor();
+    if(!entry){
+      await page.locator('[data-lp=signup]').click();
+      await form.locator('[name=email]').fill(user.email);
+      await form.locator('[autocomplete=new-password]').fill(randomUUID());
+      await form.locator('[type=submit]').click();
+      await form.locator('.lp-info:not(:empty)').waitFor();
+      await page.locator('[data-lp=reset]').click();
+      assert.equal(await form.locator('[name=email]').inputValue(),user.email);
+      await form.locator('[type=submit]').click();
+      await form.locator('.lp-info:not(:empty)').waitFor();
+      await form.locator('[autocomplete=current-password]').fill('invalid');
+      await form.locator('[type=submit]').click();
+      await form.locator('.lp-status:not(.lp-info):not(:empty)').waitFor();
+      assert.equal(await page.locator('html').getAttribute('data-stage'),'welcome');
+      await form.locator('[name=password]').fill(randomUUID());
+      await form.locator('[type=submit]').click();
+      await page.locator('html[data-stage=opening]').waitFor();
+      assert(await page.locator('#lp-workspace').evaluate(e=>e.inert));
+      await page.locator('html[data-stage=desk]').waitFor();
+      assert.equal(await page.locator('#lp-password').count(),0);
+      assert(!served.has('head'));
+      await page.reload();
+      await page.locator('html[data-stage=desk]').waitFor();
+      await page.locator('#sidebar .cloud-account').click();
+      await dialog.locator('[data-cloud=upload]').waitFor();
+      for(const item of ['signup','recover','head'])assert(served.has(item),item);
+      assert.deepEqual(errors,[]);
+      return;
+    }
+    await page.locator('[data-lp=guest]').click();
+    await page.locator('html[data-stage=desk]').waitFor();
     await go('social');
     await page.locator('[data-sc=cloud]').click();
     await dialog.locator('[data-cloud=switch]').click();
@@ -72,7 +112,7 @@ async function main(){
   const browser=await chromium.launch({...chrome,headless:true});
   try{
     for(const entry of ['','index.html'])await exercise(browser,entry);
-    console.log('GitHub Pages subpath, friends signup and cloud sign-in passed');
+    console.log('GitHub Pages subpath, Laputa onboarding, signup, recovery, sign-in, session restore and account dialog passed');
   }finally{await browser.close();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

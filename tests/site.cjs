@@ -23,6 +23,47 @@ function listen(server){
   });
 }
 
+async function testAppearance(page){
+  const film=page.locator('#lp-film');
+  const control=action=>page.locator('#lp-welcome [data-lp="'+action+'"]').click();
+  const box=page.locator('.lp-config[open]');
+  const slider=key=>box.locator('[data-lp-range="'+key+'"]');
+  const customLoaded=()=>page.waitForFunction(()=>{
+    const v=document.querySelector('#lp-film');
+    return v.currentSrc.startsWith('blob:')&&v.readyState>=2&&v.videoWidth>0;
+  });
+  await page.waitForFunction(()=>document.querySelector('#lp-film').currentTime>0);
+  await page.keyboard.press('ControlOrMeta+k');
+  assert.equal(await page.locator('dialog[open]').count(),0);
+  await control('motion');
+  assert(await film.evaluate(v=>v.paused&&v.muted&&v.loop));
+  await control('appearance');
+  await slider('blur').press('ArrowLeft');
+  await slider('opacity').press('ArrowRight');
+  await box.locator('input[type=file]').setInputFiles(path.join(root,'assets/breeze.webm'));
+  await customLoaded();
+  assert.equal(await page.locator('.lp-island').isVisible(),false);
+  await page.reload();
+  await customLoaded();
+  assert(await film.evaluate(v=>v.paused));
+  await control('appearance');
+  assert.equal(await slider('blur').inputValue(),'23');
+  assert.equal(await slider('opacity').inputValue(),'75');
+  assert.equal(await box.locator('[data-lp-filename]').textContent(),'breeze.webm');
+  await box.locator('[data-lp=reset-film]').click();
+  await box.locator('[data-lp=reset-glass]').click();
+  assert.equal(await slider('blur').inputValue(),'24');
+  assert.equal(await slider('opacity').inputValue(),'74');
+  await box.locator('.lp-done').click();
+  await control('motion');
+  await page.waitForFunction(()=>{
+    const v=document.querySelector('#lp-film');
+    return v.currentSrc.endsWith('/assets/breeze.webm')&&!v.paused&&v.currentTime>0;
+  });
+  assert(await page.locator('.lp-island').isVisible());
+  await film.evaluate(v=>{window.sceneVideo=v;v.onemptied=()=>{window.sceneVideo=null;};});
+}
+
 async function exercise(page){
   const el=sel=>page.locator(sel).first();
   const click=sel=>el(sel).click();
@@ -37,7 +78,14 @@ async function exercise(page){
   const task=title=>page.locator('.task-row').filter({hasText:title});
   const create=async title=>{await field('title',title);await submit();};
   assert.equal(await page.locator('html').getAttribute('dir'),'rtl');
+  await testAppearance(page);
+  await click('#lp-welcome [data-lp=guest]');
+  await el('html[data-stage=desk]').waitFor();
   await el('#clock-widget .ft-digits').waitFor();
+  await go('tasks');
+  await go('home');
+  assert(await page.locator('#lp-film').evaluate(v=>window.sceneVideo===v&&!v.paused));
+  console.log('Custom movie, playback controls, glass settings and seamless workspace entry passed');
   await action('task-add');
   await field('time','09:25');
   await create('کار روزانه آزمایشی');
@@ -171,7 +219,7 @@ async function exercise(page){
       await go(name);
       await page.evaluate(()=>document.fonts.ready);
       await page.locator('#page .content').evaluate(el=>el.getBoundingClientRect().width);
-      const delta=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+      const delta=await page.evaluate(()=>Math.max(document.documentElement.scrollWidth-innerWidth,document.querySelector('#page').scrollWidth-document.querySelector('#page').clientWidth));
       if(delta>1)overflow.push({width,name,delta});
     }
   }
@@ -191,7 +239,7 @@ async function main(){
     const url=await listen(server);
     const chrome=process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'};
     browser=await chromium.launch({...chrome,headless:true});
-    const page=await browser.newPage({viewport:{width:1366,height:800}});
+    const page=await browser.newPage({viewport:{width:1366,height:800},reducedMotion:'no-preference'});
     page.setDefaultTimeout(5500);
     page.on('pageerror',err=>errors.push(err.stack||err.message));
     page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text());});
@@ -207,8 +255,12 @@ async function main(){
     const offline=path.join(root,'Planner-24.html');
     if(fs.existsSync(offline)){
       await page.setViewportSize({width:1366,height:800});
+      await page.emulateMedia({reducedMotion:'reduce'});
       await page.context().setOffline(true);
       await page.goto(pathToFileURL(offline).href);
+      assert(await page.locator('#lp-film').evaluate(v=>v.paused));
+      await page.locator('#lp-welcome [data-lp=guest]').click();
+      await page.locator('html[data-stage=desk]').waitFor();
       await page.locator('.dashboard #clock-widget .ft-digits').waitFor();
       await page.click('#sidebar [data-route=projects]');
       await page.locator('[data-pj=new]').waitFor();

@@ -45,6 +45,9 @@
     return {rows:[],goals:[],loans:[]};
   };
   const sumBy = (rows,type) => sum(rows.filter(x=>x.kind===type));
+  const impact = row => ['income','withdraw'].includes(row.kind) ? row.amount : -row.amount;
+  const orders = {newest:'جدیدترین',oldest:'قدیمی‌ترین',largest:'بیشترین مبلغ',smallest:'کمترین مبلغ'};
+  let order='newest';
   function saved(goalId, rows=db.rows) {
     const selected = goalId ? rows.filter(x=>x.ref===goalId) : rows;
     return sumBy(selected,'deposit')-sumBy(selected,'withdraw');
@@ -102,26 +105,40 @@
       ${group('balance','موجودی قابل خرج',s.available,'کل موجودی '+amount(s.balance))}
       ${group('income','درآمد ماه',s.income)}${group('expense','هزینه ماه',s.expense)}${group('deposit','پس‌انداز فعلی',s.saved)}</div>
       <div class="fn-board"><section class="fn-box fn-ledger"><div class="fn-head"><div class="fn-tabs">${options.map(([k,label,sym])=>`<button type="button" data-fn="tab" data-ref="${k}" aria-pressed="${tab===k}">${icon(sym,16)}${label}</button>`).join('')}</div>${sub}</div>
-      ${tab==='rows'?`<div class="fn-filters"><label>${icon('search',16)}<input type="search" aria-label="جستجوی تراکنش‌ها" placeholder="جستجو در تراکنش‌ها" value="${esc(query)}"></label>
+      ${tab==='rows'?`<div class="fn-filters"><label>${icon('search',16)}<input type="search" aria-label="جستجوی تراکنش‌ها" placeholder="عنوان، دسته یا مبلغ" value="${esc(query)}"></label>
         <select data-filter="kind" aria-label="نوع تراکنش">${Object.entries({all:'همه تراکنش‌ها',income:'درآمد',expense:'هزینه',saving:'پس‌انداز',loan:'پرداخت قسط'}).map(([k,t])=>`<option value="${k}" ${filter===k?'selected':''}>${t}</option>`).join('')}</select>
-        <select data-filter="category" aria-label="دسته‌بندی"><option value="">همه دسته‌ها</option>${categories.map(c=>`<option ${category===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div><div class="fn-rows"></div>`:plans(tab)}
+        <select data-filter="category" aria-label="دسته‌بندی"><option value="">همه دسته‌ها</option>${categories.map(c=>`<option ${category===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
+        <div class="fn-review"><span role="status"></span><select data-filter="order" aria-label="ترتیب تراکنش‌ها">${Object.entries(orders).map(([k,t])=>`<option value="${k}" ${order===k?'selected':''}>${t}</option>`).join('')}</select></div>
+        <div class="fn-rows"></div>`:plans(tab)}
       </section><aside class="fn-details">${chart(rows,s.expense)}${upcoming(s)}</aside></div>`;
     if(tab==='rows'){
       const search=root.querySelector('input[type=search]');
       search.oninput=()=>{query=search.value;pageLimit=30;list(root);};
       root.querySelectorAll('[data-filter]').forEach(control=>control.onchange=()=>{
-        if(control.dataset.filter==='kind')filter=control.value;else category=control.value;
+        if(control.dataset.filter==='kind')filter=control.value;
+        else if(control.dataset.filter==='order')order=control.value;
+        else category=control.value;
         pageLimit=30;list(root);
       });
       list(root);
     }
   }
   function list(root){
-    const normalized = str=>str.toLowerCase().replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\s‌]/g,'');
+    const normalized = str=>str.toLowerCase().replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[۰-۹٠-٩]/g,x=>String(x.charCodeAt(0)&15)).replace(/[,،٬\s‌]/g,'');
+    const q=normalized(query);
     const rows=period(month).filter(r=>{
       const matches=filter==='all'||r.kind===filter||(filter==='saving'&&['deposit','withdraw'].includes(r.kind))||(filter==='expense'&&r.kind==='loan');
-      return matches && (!category||r.category===category) && normalized(r.title+r.category).includes(normalized(query));
-    }).sort((a,b)=>b.date.localeCompare(a.date));
+      return matches && (!category||r.category===category) && (!q || normalized(r.title+r.category).includes(q) || String(r.amount).includes(q));
+    }).sort((a,b)=>{
+      if(order==='oldest')return a.date.localeCompare(b.date);
+      if(order==='largest')return b.amount-a.amount;
+      if(order==='smallest')return a.amount-b.amount;
+      return b.date.localeCompare(a.date);
+    });
+    const review=root.querySelector('.fn-review');
+    review.hidden=!rows.length;
+    const net=rows.reduce((value,row)=>value+impact(row),0);
+    review.querySelector('span').innerHTML=`${fa(rows.length)} تراکنش <strong title="اثر تراکنش‌های این فهرست بر موجودی قابل خرج">خالص ${amount(net)}</strong>${query||category||filter!=='all'?btn('clear','پاک کردن فیلترها','x','fn-icon'):''}`;
     const body=root.querySelector('.fn-rows');
     if(!rows.length){
       body.innerHTML=query||category||filter!=='all'?`<div class="fn-empty">${icon('search',26)}<p>تراکنشی پیدا نشد.</p>${btn('clear','پاک کردن فیلترها','','fn-subtle')}</div>`:empty('در این ماه تراکنشی ثبت نکردی.','income','ثبت درآمد یا هزینه','clipboard-list');
@@ -129,7 +146,7 @@
     }
     body.innerHTML=rows.slice(0,pageLimit).map(r=>`<button type="button" class="fn-row fn-${r.kind}" data-fn="edit-row" data-ref="${esc(r.id)}"><i>${icon(icons[r.kind])}</i>
         <span>${esc(r.title)}<small>${fmtShort.format(date(r.date))} · ${esc(r.category)}</small></span>
-        <strong>${['deposit','withdraw'].includes(r.kind)?`<small>${r.kind==='deposit'?'واریز':'برداشت'}</small> `:''}${amount(['income','withdraw'].includes(r.kind)?r.amount:-r.amount)}</strong>${icon('chevron-left',15)}</button>`).join('')+(rows.length>pageLimit?btn('more','نمایش بیشتر','chevron-down','fn-plain'):'');
+        <strong>${['deposit','withdraw'].includes(r.kind)?`<small>${r.kind==='deposit'?'واریز':'برداشت'}</small> `:''}${amount(impact(r))}</strong>${icon('chevron-left',15)}</button>`).join('')+(rows.length>pageLimit?btn('more','نمایش بیشتر','chevron-down','fn-plain'):'');
   }
   function chart(rows,total){
     const groups=new Map();

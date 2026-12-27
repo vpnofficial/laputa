@@ -13,7 +13,8 @@
     "test": "node --test --test-concurrency=2 tests/*.test.cjs",
     "test:cloud": "node tests/cloud.cjs",
     "test:pages": "node tests/pages.cjs",
-    "test:all": "npm test && npm run test:site && npm run test:cloud && npm run test:pages",
+    "test:map": "node tests/mindmap-laputa.cjs",
+    "test:all": "npm test && npm run test:site && npm run test:map && npm run test:cloud && npm run test:pages",
     "test:site": "node build.js && node tests/site.cjs"
   },
   "dependencies": {

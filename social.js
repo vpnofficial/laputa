@@ -6,7 +6,10 @@
   const small = (action,label,symbol,value='',style='') => `<button type="button" class="icon-btn ${style}" title="${label}" aria-label="${label}" data-sc="${action}" data-val="${e(value)}">${glyph(symbol,17)}</button>`;
   const panel = (html,cls='') => `<section class="card panel sc-panel ${cls}">${html}</section>`;
   const empty = (symbol,title,description) => `<div class="sc-empty">${glyph(symbol,30)}<strong>${title}</strong><span>${description}</span></div>`;
-  const person = u => `<div class="sc-person"><span class="sc-avatar" aria-hidden="true">${e([...u.name][0])}</span><div><b dir="auto">${e(u.name)}</b><bdi dir="ltr">@${e(u.username)}</bdi></div></div>`;
+  const person = (u,copy=false) => {
+    const handle=`<bdi dir="ltr">@${e(u.username)}</bdi>`;
+    return `<div class="sc-person"><span class="sc-avatar" aria-hidden="true">${e([...u.name][0])}</span><div><b dir="auto">${e(u.name)}</b>${copy?`<button type="button" data-sc="copy-id" aria-label="کپی شناسهٔ من" title="کپی شناسهٔ من">${handle}${glyph('copy',14)}</button>`:handle}</div></div>`;
+  };
   const badge = count => count?`<span class="sc-count">${fa(count)}</span>`:'';
   const row = (content,actions='') => `<div class="sc-row">${content}<div class="sc-actions">${actions}</div></div>`;
   const heading = (title,ic) => `<h2>${glyph(ic,21)}${title}</h2>`;
@@ -16,6 +19,7 @@
   const form = (action,html,cls='') => `<form class="sc-form ${cls}" data-sc-form="${action}">${html}</form>`;
   const kindName = kind => kind==='focus'?'تمرکز گروهی':'پروژهٔ مشترک';
   const stages = {todo:'برای انجام',doing:'در حال انجام',done:'انجام شد'};
+  let taskFilter='all';
   let root, state, signature, tab='feed', auth='login', invitation, roomId='', query='', found, draft='', editing='';
   let skew=0, busy=false, loading=false, requestId=0, unavailable='', pendingPaint=false, poll, ticker, pendingDialog;
   const active = () => root?.isConnected;
@@ -47,6 +51,7 @@
     } finally {clearTimeout(timeout);}
   }
   function clearUser() {
+    taskFilter='all';
     if(state?.user||invitation?.room)invitation=null;
     if(pendingDialog?.open)pendingDialog.close();
     if(active())root.querySelector('.sc-body').replaceChildren();
@@ -56,7 +61,7 @@
     const {serverTime,roomId:opened,...next}=data;
     const changedUser=state?.user?.id!==next.user?.id;
     if(changedUser)clearUser();
-    if(opened){roomId=opened;tab='rooms';}
+    if(opened){roomId=opened;taskFilter='all';tab='rooms';}
     const nextSignature=JSON.stringify(next);
     if(background && !changedUser && nextSignature===signature && !pendingPaint)return;
     state=next;signature=nextSignature;
@@ -118,7 +123,7 @@
     }else if(state.cloud){
       const setup=state.needsProfile;
       const hint=invitation?'برای دعوت دوستات به '+kindName(invitation.kind)+' '+(setup?'نمایه‌ات رو بساز.':'وارد شو.') : '';
-      content=heading(setup?'دوستات چطور پیدات کنن؟':'حساب بیست و چهار','user-round')+
+      content=heading(setup?'دوستات چطور پیدات کنن؟':'حساب لاپوتا','user-round')+
         `<p>${setup?'یک نام نمایشی و شناسهٔ یکتا برای خودت انتخاب کن. ایمیلت برای دیگران نمایش داده نمی‌شه.':'با حساب ابری‌ات وارد شو تا دوستات رو پیدا کنی و به اتاق‌های مشترک دسترسی داشته باشی.'}</p>
          ${hint?'<p class="sc-hint">'+hint+'</p>':''}`+
         button('cloud',setup?'ساخت نمایهٔ دوستان':'ورود یا ثبت‌نام',setup?'user-round':'cloud','','');
@@ -200,14 +205,17 @@
     const options = (choices,value) => Object.entries(choices).map(([key,label])=>`<option value="${e(key)}" ${key===value?'selected':''}>${e(label)}</option>`).join('');
     const members = {'':'بدون مسئول',...Object.fromEntries(r.members.map(u=>[u.id,u.name]))};
     const taskForm = t => form(t?'change-task':'add-task',`${field('عنوان کار','title','required maxlength="160" placeholder="عنوان کار"',t?.title)}${dateField('due',t?.due)}${send(t?'ذخیره':'افزودن',t?'check':'plus')}${t?small('edit','انصراف','x'):''}`,'sc-inline sc-task-form');
-    const list=r.tasks.map(t=>t.id===editing?taskForm(t):`<div class="sc-row sc-task" data-item="${t.id}"><div><strong class="${t.status==='done'?'sc-done':''}">${e(t.title)}</strong>${t.due?`<small>${dateText(t.due)}</small>`:''}</div><div class="sc-actions"><select name="status" aria-label="وضعیت کار">${options(stages,t.status)}</select><select name="assignee" aria-label="مسئول کار">${options(members,t.assignee)}</select>${small('edit','ویرایش کار','pencil',t.id)}${owner(r)?small('delete-task','حذف کار','trash-2',t.id,'danger'):''}</div></div>`).join('');
+    const visible=r.tasks.filter(t=>t.id===editing || taskFilter==='all' || (taskFilter==='mine' ? t.assignee===state.user.id : t.status!=='done'));
+    const filters=r.tasks.length?`<div class="sc-task-filter" role="group" aria-label="فیلتر کارهای مشترک">${[['all','همه'],['mine','کارهای من'],['open','کارهای باز']].map(([id,label])=>`<button type="button" data-sc="filter-tasks" data-val="${id}" aria-pressed="${id===taskFilter}" ${editing?'disabled':''}>${label}</button>`).join('')}</div>`:'';
+    const list=visible.map(t=>t.id===editing?taskForm(t):`<div class="sc-row sc-task" data-item="${t.id}"><div><strong class="${t.status==='done'?'sc-done':''}">${e(t.title)}</strong>${t.due?`<small>${dateText(t.due)}</small>`:''}</div><div class="sc-actions"><select name="status" aria-label="وضعیت کار">${options(stages,t.status)}</select><select name="assignee" aria-label="مسئول کار">${options(members,t.assignee)}</select>${small('edit','ویرایش کار','pencil',t.id)}${owner(r)?small('delete-task','حذف کار','trash-2',t.id,'danger'):''}</div></div>`).join('');
     return `<div class="sc-row"><small>${fa(r.tasks.filter(t=>t.status==='done').length)} از ${fa(r.tasks.length)} کار انجام شده</small><small>${r.deadline?'مهلت پروژه تا '+dateText(r.deadline):'بدون مهلت'}</small></div>`+
-      (owner(r)?form('deadline',dateField('deadline',r.deadline)+send('تغییر مهلت','calendar-days'),'sc-inline'):'')+list+(editing?'':taskForm());
+      (owner(r)?form('deadline',dateField('deadline',r.deadline)+send('تغییر مهلت','calendar-days'),'sc-inline'):'')+filters+
+      (list || (r.tasks.length?`<p role="status">${taskFilter==='mine'?'کاری به تو واگذار نشده.':'همهٔ کارها انجام شده‌اند.'}</p>`:''))+(editing?'':taskForm());
   }
   function home() {
     const {friends,user,incoming,invites}=state;
     const navigation=`<nav class="sc-tabs card" aria-label="بخش‌های دوستان">${[['feed','نوشته‌ها','message-square-quote',0],['friends','دوستان','user-round',incoming.length],['rooms','اتاق‌ها','network',invites.length+(invitation?1:0)]].map(([id,label,ic,count])=>`<button type="button" data-sc="tab" data-val="${id}" aria-pressed="${id===tab}">${glyph(ic)}${label}${badge(count)}</button>`).join('')}</nav>`;
-    const aside=panel(row(person(user),small('logout',state.cloud?'خروج از حساب ابری':'خروج از حساب دوستان','log-out'))+`<div class="sc-stats">${button('tab',fa(friends.length)+' دوست','user-round','friends','plain')}${button('tab',fa(state.rooms.length)+' اتاق','network','rooms','plain')}</div>`,'sc-profile')+
+    const aside=panel(row(person(user,true),small('logout',state.cloud?'خروج از حساب ابری':'خروج از حساب دوستان','log-out'))+`<div class="sc-stats">${button('tab',fa(friends.length)+' دوست','user-round','friends','plain')}${button('tab',fa(state.rooms.length)+' اتاق','network','rooms','plain')}</div>`,'sc-profile')+
       panel(heading('شروع با هم','sparkles')+button('create','پروژهٔ مشترک','folder-plus','project')+button('create','تمرکز گروهی','timer','focus')+button('tab','پیدا کردن دوست','search','friends','plain'),'sc-shortcuts');
     return `<div class="sc-layout"><aside class="sc-stack">${aside}</aside><div class="sc-stack">${navigation}${tab==='friends'?people():tab==='rooms'?rooms():feed()}</div></div>`;
   }
@@ -255,17 +263,29 @@
     if(action==='change-task')return mutation(action,{...data,id:editing,room:roomId},()=>{editing='';done();});
     mutation(action,data,done);
   }
+  async function copyHandle(btn){
+    try {
+      await navigator.clipboard.writeText('@'+state.user.username);
+      if(btn.isConnected)notify('شناسه‌ات کپی شد.');
+    }catch{
+      if(!btn.isConnected)return;
+      window.getSelection()?.selectAllChildren(btn.querySelector('bdi'));
+      status('شناسه را انتخاب کردم. با گزینهٔ کپی آن را بردار.');
+    }
+  }
   function click(event) {
     const btn=event.target.closest('[data-sc]');if(!btn||busy)return;
     const {sc:action,val:id}=btn.dataset;status();
     if(action==='auth'){auth=id;paint();return;}
     if(action==='cloud'){Cloud.open(true);return;}
+    if(action==='copy-id'){copyHandle(btn);return;}
+    if(action==='filter-tasks'){taskFilter=id;paint();return;}
     if(action==='reload'){refresh();return;}
     if(action==='tab'){tab=id;editing='';roomId='';paint();return;}
     if(action==='create'){invite({kind:id});return;}
     if(action==='cancel-invite'){roomId=invitation.room||'';invitation=null;paint();return;}
     if(action==='more'){const r=currentRoom();invite({room:r.id,kind:r.kind});return;}
-    if(action==='room'){roomId=id;editing='';paint();return;}
+    if(action==='room'){roomId=id;taskFilter='all';editing='';paint();return;}
     if(action==='edit'){editing=id;paint();return;}
     if(action==='clock'){mutation(action,{room:roomId,command:id});return;}
     const messages={remove:'با حذف این دوست، دسترسی متقابل به اتاق‌هایی که میزبانی می‌کنید هم قطع می‌شه.', 'delete-post':'این نوشته برای همیشه حذف می‌شه.',kick:'این کاربر از لیست اعضا یا دعوت‌ها حذف می‌شه.', 'delete-task':'این کار از پروژهٔ مشترک حذف می‌شه.',leave:currentRoom()&&owner(currentRoom())?'با بستن اتاق، محتوای اون برای تمام اعضا حذف می‌شه.':'از این اتاق خارج می‌شی.'};
